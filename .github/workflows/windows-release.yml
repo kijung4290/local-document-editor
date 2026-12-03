@@ -46,7 +46,7 @@ jobs:
           $state = gh release view $tag --json isDraft --jq '.isDraft' 2>$null
           if ($LASTEXITCODE -eq 0 -and $state -eq 'false') { return }
           if ($LASTEXITCODE -ne 0) {
-            gh release create $tag --draft --verify-tag --title "박주임오피스 $tag" --generate-notes
+            gh release create $tag --draft --verify-tag --title "박주임 오피스 $tag" --generate-notes
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
           gh release upload $tag @assets --clobber

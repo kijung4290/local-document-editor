@@ -3,7 +3,7 @@ import { build } from 'esbuild';
 import { cp, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { addBrandUi, brandExecutable, brandMain, productName } from './build/brand.mjs';
+import { addBrandUi, brandEditorUi, brandExecutable, brandMain, productName } from './build/brand.mjs';
 
 const project = fileURLToPath(new URL('.', import.meta.url));
 const projectManifest = JSON.parse(await readFile(join(project, 'package.json'), 'utf8'));
@@ -47,6 +47,7 @@ export async function prepare(source, { output = runtime, version, repository } 
     await writeFile(shellMain, brandMain(original.replace(updateStart, '')));
     await cp(join(project, 'offline-main.cjs'), join(extracted, 'offline-main.cjs'));
     await addBrandUi(extracted);
+    await brandEditorUi(join(assembled, 'resources'));
     if (repository) {
       await build({
         entryPoints: [join(project, 'build', 'updater.cjs')],

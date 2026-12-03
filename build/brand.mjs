@@ -1,9 +1,12 @@
-import { appendFile, cp, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, cp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { rcedit } from 'rcedit';
 
-export const productName = '박주임오피스';
+export const productName = '박주임 오피스';
+export const repository = 'kijung4290/local-document-editor';
+const repositoryUrl = `https://github.com/${repository}`;
+const credit = `${productName}는 이음오피스 오픈소스를 활용해 만들었습니다.`;
 const ui = fileURLToPath(new URL('../ui/', import.meta.url));
 export const appIcon = join(ui, 'park-icon.ico');
 
@@ -18,13 +21,67 @@ export function brandMain(source) {
     ['title: index$1.productName(currentLang()),', `title: ${JSON.stringify(productName)},`],
     ['titleBarOverlay: tabStripOverlay(require$$1.nativeTheme.shouldUseDarkColors, currentUiScale),', 'frame: false,'],
     ['shellWindow.setTitleBarOverlay(tabStripOverlay(require$$1.nativeTheme.shouldUseDarkColors, currentUiScale));', ''],
+    ['const GITHUB_REPO_SLUG = index$1.PRODUCT_REPO_SLUG;', `const GITHUB_REPO_SLUG = ${JSON.stringify(repository)};`],
+    ['const AI_DEFAULT_USER_AGENT = index$1.PRODUCT_NAME;', 'const AI_DEFAULT_USER_AGENT = "ParkOffice";'],
   ];
-  return changes.reduce((main, [oldText, newText]) => replaceRequired(main, oldText, newText), source);
+  return changes.reduce((main, [oldText, newText]) => replaceRequired(main, oldText, newText), source)
+    .replaceAll('setAiUserAgent(`${index$1.PRODUCT_NAME}/${require$$1.app.getVersion()}`);',
+      'setAiUserAgent(`${AI_DEFAULT_USER_AGENT}/${require$$1.app.getVersion()}`);')
+    .replaceAll('<meta:generator>IeumOffice</meta:generator>', `<meta:generator>${productName}</meta:generator>`);
+}
+
+function brandRenderer(source, name) {
+  if (name.endsWith('.html')) {
+    return source.replace(/(<title>[^<]*|alt="[^"]*)IeumOffice/g, `$1${productName}`);
+  }
+  return source
+    .replaceAll('"IeumOffice"', JSON.stringify(productName))
+    .replaceAll('"이음오피스"', JSON.stringify(productName))
+    .replaceAll('<meta:generator>IeumOffice</meta:generator>', `<meta:generator>${productName}</meta:generator>`)
+    .replaceAll('https://github.com/pblsketch/ieumoffice/releases/latest', `${repositoryUrl}/releases/latest`);
+}
+
+async function patchBrandFiles(root, transform, include) {
+  const entries = await readdir(root, { recursive: true, withFileTypes: true });
+  for (const entry of entries) {
+    const file = join(entry.parentPath, entry.name);
+    if (!entry.isFile() || !/\.(html|js)$/.test(entry.name) || !include(file, entry.name)) continue;
+    const content = await readFile(file, 'utf8');
+    const changed = transform(content, entry.name);
+    if (content !== changed) await writeFile(file, changed);
+  }
+}
+
+export async function brandEditorUi(resources) {
+  await patchBrandFiles(join(resources, 'modules'), brandRenderer, (file) => /[\\/]renderer[\\/]/.test(file));
+}
+
+function brandAbout(script) {
+  const headline = 'jsxRuntimeExports.jsx("h3", { className: "set-pane-title", children: t("setSecAbout") })';
+  const version = 'value: appVersion ? `${appVersion} · ${t("betaBadge")}` : "—"';
+  const repositoryField = 'value: `github.com/${PRODUCT_REPO_SLUG}`';
+  const notice = 'jsxRuntimeExports.jsx("div", { className: "set-field-desc", children: t("setBasedOn") })';
+  return replaceRequired(replaceRequired(replaceRequired(replaceRequired(script,
+    headline, `jsxRuntimeExports.jsx("h3", { className: "set-pane-title", children: ${JSON.stringify(`${productName} 정보`)} })`),
+    version, 'value: appVersion || "—"'),
+    repositoryField, `value: ${JSON.stringify(`github.com/${repository}`)}`),
+    notice, `jsxRuntimeExports.jsx("div", { className: "set-field-desc park-attribution", children: ${JSON.stringify(credit)} })`);
 }
 
 export async function addBrandUi(archiveRoot) {
   const renderer = join(archiveRoot, 'out', 'renderer');
+  const assets = join(renderer, 'assets');
   const index = join(renderer, 'index.html');
+  const names = await readdir(assets);
+  const aboutFiles = names.filter((name) => /^SettingsModal-[\w-]+\.js$/.test(name));
+  if (aboutFiles.length !== 1) throw new Error('기반 설정 화면을 확인하지 못했습니다.');
+  await patchBrandFiles(join(archiveRoot, 'out', 'main', 'chunks'), (content) => content
+    .replaceAll('const PRODUCT_NAME = "IeumOffice";', `const PRODUCT_NAME = ${JSON.stringify(productName)};`)
+    .replaceAll('ko: "이음오피스"', `ko: ${JSON.stringify(productName)}`), () => true);
+  await patchBrandFiles(renderer, (content, file) => {
+    const result = brandRenderer(content, file).replace(/genoffice-logo-[\w-]+\.svg/g, 'park-lockup.png');
+    return file === aboutFiles[0] ? brandAbout(result) : result;
+  }, (file) => file !== index);
   const html = await readFile(index, 'utf8');
   const renamed = replaceRequired(html, '<title>IeumOffice</title>', `<title>${productName}</title>`);
   const branded = replaceRequired(renamed, '</head>', '  <link rel="stylesheet" href="./park-shell.css">\n    <script defer src="./park-shell.js"></script>\n  </head>');
@@ -34,8 +91,12 @@ export async function addBrandUi(archiveRoot) {
     cp(join(ui, 'shell.css'), join(renderer, 'park-shell.css')),
     cp(join(ui, 'shell.js'), join(renderer, 'park-shell.js')),
     cp(join(ui, 'park-icon.png'), join(renderer, 'park-icon.png')),
+    cp(join(ui, 'park-lockup.png'), join(assets, 'park-lockup.png')),
+    ...names.filter((name) => /^app-icon-[\w-]+\.png$/.test(name))
+      .map((name) => cp(join(ui, 'park-icon.png'), join(assets, name))),
     cp(join(ui, 'editor.css'), join(archiveRoot, 'park-editor.css')),
     cp(join(ui, 'main.cjs'), join(archiveRoot, 'park-main.cjs')),
+    cp(join(ui, 'local-ai.cjs'), join(archiveRoot, 'park-local-ai.cjs')),
     appendFile(join(archiveRoot, 'out', 'preload', 'index.js'), `\n${preload}`),
   ]);
 }

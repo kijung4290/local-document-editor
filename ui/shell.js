@@ -1,6 +1,7 @@
 const home = window.aiOffice;
 const tabs = window.aiOfficeTabs;
 const controls = window.parkOffice;
+const productName = '박주임 오피스';
 
 const kinds = {
   hwp: ['한글', 'hwp'], hwpx: ['한글', 'hwp'],
@@ -14,10 +15,10 @@ const kinds = {
 
 const launcher = document.createElement('main');
 launcher.id = 'park-launcher';
-launcher.setAttribute('aria-label', '박주임오피스 파일 열기');
+launcher.setAttribute('aria-label', `${productName} 파일 열기`);
 launcher.innerHTML = `
   <aside class="park-sidebar" aria-label="문서 탐색">
-    <div class="park-brand"><img src="./park-icon.png" alt=""><strong>박주임오피스</strong></div>
+    <div class="park-brand"><img src="./park-icon.png" alt=""><strong>${productName}</strong></div>
     <nav class="park-nav" aria-label="파일 메뉴">
       <button class="park-nav-item current" data-action="browse" type="button"><span aria-hidden="true">◫</span>파일 열기</button>
       <button class="park-nav-item" data-action="recents" type="button"><span aria-hidden="true">◷</span>최근 파일</button>
@@ -171,14 +172,6 @@ document.addEventListener('dragleave', (event) => {
 });
 document.addEventListener('drop', () => drop.classList.remove('dragging'), true);
 
-function updateTabs(list) {
-  const next = list.some((tab) => tab.id === 'home' && tab.active);
-  if (next && !active) void refreshRecents();
-  if (!next) showLibrary = false;
-  active = next;
-  paint();
-}
-
 function mount() {
   const body = document.querySelector('.app-frame-content');
   const bar = document.querySelector('.tab-bar');
@@ -188,11 +181,10 @@ function mount() {
     bar.append(back);
   }
   const label = bar?.querySelector('.tab-home .tab-title');
-  if (label && label.textContent !== '박주임오피스') label.textContent = '박주임오피스';
-  if (label) label.closest('.tab-home').title = '박주임오피스';
+  if (label && label.textContent !== productName) label.textContent = productName;
+  if (label) label.closest('.tab-home').title = productName;
   const homeVisible = body?.style.visibility === 'visible';
   if (homeVisible && !active) void refreshRecents();
-  if (!homeVisible) showLibrary = false;
   active = homeVisible;
   paint();
 }
@@ -204,6 +196,4 @@ if (home && tabs && controls) {
     if (records.some((record) => record.type === 'childList' || record.target.classList.contains('app-frame-content'))) mount();
   }).observe(document.getElementById('root'), { childList: true, subtree: true, attributes: true, attributeFilter: ['style'] });
   mount();
-  tabs.onChanged(updateTabs);
-  void tabs.list().then(updateTabs);
 }

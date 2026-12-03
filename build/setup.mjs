@@ -5,10 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { Arch, Platform, build } from 'electron-builder';
 import { fetchEngine, fetchNode } from './assets.mjs';
 import { prepare } from '../prepare-runtime.mjs';
-import { appIcon, productName } from './brand.mjs';
+import { appIcon, productName, repository } from './brand.mjs';
 
 const project = fileURLToPath(new URL('..', import.meta.url));
-const repository = 'kijung4290/local-document-editor';
 const manifest = JSON.parse(await readFile(join(project, 'package.json'), 'utf8'));
 const cache = join(project, 'tmp', 'build-downloads');
 

@@ -16,7 +16,7 @@ for (const key of Object.keys(environment)) {
 }
 const child = spawn(executable, files, { env: environment, stdio: 'ignore', detached: true });
 child.once('error', (error) => {
-  console.error(`박주임오피스를 실행하지 못했습니다. ${error.message}`);
+  console.error(`박주임 오피스를 실행하지 못했습니다. ${error.message}`);
   process.exitCode = 1;
 });
 child.once('spawn', () => child.unref());

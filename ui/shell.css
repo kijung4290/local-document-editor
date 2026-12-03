@@ -73,6 +73,8 @@
   -webkit-app-region: no-drag;
 }
 .park-open-visible .app-frame-content > :not(#park-launcher) { visibility: hidden; }
+.park-shell .logo-lockup { filter: none; }
+.park-shell .park-attribution { margin: 0 0 4px; font-weight: 600; }
 
 #park-launcher {
   position: absolute;
