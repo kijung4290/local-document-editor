@@ -50,7 +50,10 @@ async function buildWindows() {
   await prepare(engine, { output: runtime, version, repository });
   await addDocumentTools(runtime, node);
   const output = testVersion ? join(project, 'tmp', `installer-${version}`) : join(project, 'release');
+  await packageWindows(runtime, output, version);
+}
 
+export async function packageWindows(runtime, output, version) {
   await build({
     projectDir: project,
     prepackaged: runtime,
@@ -59,6 +62,7 @@ async function buildWindows() {
     config: {
       appId: 'kr.wonju.LocalDocumentEditor',
       productName: '로컬 서류 편집기',
+      electronVersion: '43.8.10',
       extraMetadata: { version, main: 'offline-main.cjs' },
       directories: { output },
       win: { target: 'nsis', executableName: 'LocalDocs', signAndEditExecutable: false },
@@ -79,9 +83,11 @@ async function buildWindows() {
   });
 }
 
-try {
-  await buildWindows();
-} catch (error) {
-  console.error(error);
-  process.exitCode = 1;
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    await buildWindows();
+  } catch (error) {
+    console.error(error);
+    process.exitCode = 1;
+  }
 }

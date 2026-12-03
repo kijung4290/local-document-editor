@@ -53,6 +53,8 @@ export async function prepare(source, { output = runtime, version, repository } 
         format: 'cjs',
         external: ['electron'],
       });
+      await cp(join(project, 'node_modules', 'electron-updater', 'LICENSE'),
+        join(assembled, 'resources', 'LICENSE-electron-updater.txt'));
       await writeFile(join(extracted, 'local-update-config.json'), JSON.stringify({ repository }));
       await writeFile(join(assembled, 'resources', 'app-update.yml'), [
         'provider: generic',
@@ -85,7 +87,7 @@ export async function prepare(source, { output = runtime, version, repository } 
   }
 }
 
-if (resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     if (process.platform !== 'win32' || process.arch !== 'x64') throw new Error('Windows x64에서 실행할 수 있습니다.');
     const source = process.argv[2] || join(process.env.LOCALAPPDATA, 'Programs', 'IeumOffice');
