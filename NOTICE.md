@@ -1,0 +1,11 @@
+# 오픈소스 고지
+
+이 프로젝트는 Apache-2.0 라이선스의 이음오피스(IeumOffice, pblsketch) 0.13.4 배포본과 그 배포본에 포함된 GenOffice 및 rhwp를 사용합니다. Windows 설치본은 이음오피스 배포본에서 추출한 편집기와 Electron 런타임에 로컬 실행 프로필, 네트워크 설정, 문서 도구 및 새 업데이트 진입점을 추가하고 기존 업데이트 시작 코드를 제거해 제작합니다.
+
+설치본의 `resources` 폴더에 기반 배포본의 `LICENSE.txt`, `NOTICE.txt`, `THIRD-PARTY-NOTICES.txt`가 포함됩니다. 문서 도구 폴더에는 Node.js 라이선스와 kordoc 등 패키지별 라이선스가 들어 있습니다.
+
+- [이음오피스 소스](https://github.com/pblsketch/ieumoffice/tree/v0.13.4)
+- [rhwp 소스](https://github.com/edwardkim/rhwp)
+- [kordoc 소스](https://github.com/chrisryugj/kordoc)
+- [Node.js 소스](https://github.com/nodejs/node/tree/v24.23.0)
+- [electron-updater 소스](https://github.com/electron-userland/electron-builder/tree/master/packages/electron-updater)

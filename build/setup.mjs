@@ -1,0 +1,87 @@
+import { execFileSync } from 'node:child_process';
+import { cp, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Arch, Platform, build } from 'electron-builder';
+import { fetchEngine, fetchNode } from './assets.mjs';
+import { prepare } from '../prepare-runtime.mjs';
+
+const project = fileURLToPath(new URL('..', import.meta.url));
+const repository = 'kijung4290/local-document-editor';
+const manifest = JSON.parse(await readFile(join(project, 'package.json'), 'utf8'));
+const cache = join(project, 'tmp', 'build-downloads');
+
+async function addDocumentTools(runtime, node) {
+  const target = join(runtime, 'resources', 'document-tools');
+  await mkdir(target, { recursive: true });
+  await Promise.all([
+    cp(join(node, 'node.exe'), join(target, 'node.exe')),
+    cp(join(node, 'LICENSE'), join(target, 'LICENSE-Node.txt')),
+    cp(join(project, 'document-tools.mjs'), join(target, 'document-tools.mjs')),
+    writeFile(join(runtime, '문서도구.cmd'), [
+      '@echo off', 'setlocal', 'chcp 65001 >nul',
+      '"%~dp0resources\document-tools\node.exe" "%~dp0resources\document-tools\document-tools.mjs" %*',
+      'exit /b %errorlevel%', '',
+    ].join('\r\n'), 'ascii'),
+  ]);
+
+  const nodeModules = join(project, 'node_modules');
+  const command = process.env.npm_execpath;
+  if (!command) throw new Error('npm run build:windows 명령으로 실행해 주세요.');
+  const folders = execFileSync(process.execPath, [command, 'ls', '--omit=dev', '--omit=optional', '--all', '--parseable'], {
+    cwd: project, encoding: 'utf8', windowsHide: true,
+  }).trim().split(/\r?\n/).filter((folder) => folder.startsWith(`${nodeModules}${sep}`));
+  for (const source of folders) {
+    await cp(source, join(target, 'node_modules', relative(nodeModules, source)), { recursive: true });
+  }
+}
+
+async function buildWindows() {
+  if (process.platform !== 'win32' || process.arch !== 'x64') throw new Error('Windows x64에서 실행해 주세요.');
+  const [testVersion, ...rest] = process.argv.slice(2);
+  const version = testVersion || manifest.version;
+  if (rest.length || !/^\d+\.\d+\.\d+$/.test(version)) throw new Error('빌드 버전은 1.0.0 형식이어야 합니다.');
+  const [engine, node] = await Promise.all([
+    process.env.LOCALDOCS_ENGINE_PATH ? resolve(process.env.LOCALDOCS_ENGINE_PATH) : fetchEngine(cache),
+    fetchNode(cache),
+  ]);
+  const staging = await mkdtemp(join(project, 'tmp', 'build-'));
+  const runtime = join(staging, 'app');
+  await prepare(engine, { output: runtime, version, repository });
+  await addDocumentTools(runtime, node);
+  const output = testVersion ? join(project, 'tmp', `installer-${version}`) : join(project, 'release');
+
+  await build({
+    projectDir: project,
+    prepackaged: runtime,
+    targets: Platform.WINDOWS.createTarget(['nsis'], Arch.x64),
+    publish: 'never',
+    config: {
+      appId: 'kr.wonju.LocalDocumentEditor',
+      productName: '로컬 서류 편집기',
+      extraMetadata: { version, main: 'offline-main.cjs' },
+      directories: { output },
+      win: { target: 'nsis', executableName: 'LocalDocs', signAndEditExecutable: false },
+      nsis: {
+        oneClick: true,
+        perMachine: false,
+        runAfterFinish: true,
+        deleteAppDataOnUninstall: false,
+        artifactName: 'LocalDocs-Setup-${version}.${ext}',
+        shortcutName: '로컬 서류 편집기',
+        uninstallDisplayName: '로컬 서류 편집기',
+      },
+      publish: {
+        provider: 'generic', url: `https://github.com/${repository}/releases/latest/download/`,
+        publishAutoUpdate: true,
+      },
+    },
+  });
+}
+
+try {
+  await buildWindows();
+} catch (error) {
+  console.error(error);
+  process.exitCode = 1;
+}

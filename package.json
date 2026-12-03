@@ -1,0 +1,26 @@
+{
+  "name": "local-document-editor",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "파일 형식에 맞는 편집 화면을 제공하는 Windows 로컬 서류 편집기",
+  "author": "kijung4290",
+  "license": "Apache-2.0",
+  "scripts": {
+    "prepare:runtime": "node prepare-runtime.mjs",
+    "build:windows": "node build/setup.mjs",
+    "start": "node launch.mjs",
+    "document": "node document-tools.mjs"
+  },
+  "dependencies": {
+    "kordoc": "4.25.40",
+    "pdfjs-dist": "4.10.38"
+  },
+  "devDependencies": {
+    "@electron/asar": "3.4.1",
+    "7zip-bin": "5.2.0",
+    "electron-builder": "26.18.0",
+    "electron-updater": "6.8.11",
+    "esbuild": "0.28.2"
+  }
+}
