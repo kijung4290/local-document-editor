@@ -3,8 +3,10 @@ import { build } from 'esbuild';
 import { cp, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { addBrandUi, brandExecutable, brandMain, productName } from './build/brand.mjs';
 
 const project = fileURLToPath(new URL('.', import.meta.url));
+const projectManifest = JSON.parse(await readFile(join(project, 'package.json'), 'utf8'));
 const runtime = join(project, 'runtime');
 const tempDir = join(project, 'tmp');
 export const supportedVersion = '0.13.4';
@@ -42,8 +44,9 @@ export async function prepare(source, { output = runtime, version, repository } 
     if (original.split(updateStart).length !== 2) {
       throw new Error('런타임 시작 코드를 확인하지 못했습니다. 지원 버전의 Windows x64 배포본을 확인해 주세요.');
     }
-    await writeFile(shellMain, original.replace(updateStart, ''));
+    await writeFile(shellMain, brandMain(original.replace(updateStart, '')));
     await cp(join(project, 'offline-main.cjs'), join(extracted, 'offline-main.cjs'));
+    await addBrandUi(extracted);
     if (repository) {
       await build({
         entryPoints: [join(project, 'build', 'updater.cjs')],
@@ -66,16 +69,17 @@ export async function prepare(source, { output = runtime, version, repository } 
     await writeFile(join(extracted, 'package.json'), JSON.stringify({
       ...manifest,
       name: 'local-document-editor',
-      productName: '로컬 서류 편집기',
-      version: version ?? manifest.version,
-      description: `로컬 서류 편집기 · 이음오피스 ${supportedVersion} 기반`,
+      productName,
+      version: version ?? projectManifest.version,
+      description: `${productName} · 이음오피스 ${supportedVersion} 편집 모듈 기반`,
       main: 'offline-main.cjs',
       upstreamMain: manifest.main,
     }, null, 2));
     await asar.createPackage(extracted, join(assembled, 'resources', 'app.asar'));
     await rename(join(assembled, 'IeumOffice.exe'), join(assembled, 'LocalDocs.exe'));
+    await brandExecutable(join(assembled, 'LocalDocs.exe'), version ?? projectManifest.version);
     await writeFile(join(assembled, 'BUILD-INFO.txt'), [
-      '로컬 서류 편집기',
+      productName,
       `이음오피스 ${supportedVersion} (Apache-2.0), https://github.com/pblsketch/ieumoffice`,
       'Electron 메인 진입점, 실행 파일 이름, 자동 업데이트 시작 코드를 수정했습니다.',
       '기반 배포본의 라이선스와 고지 파일은 resources 폴더에 들어 있습니다.',

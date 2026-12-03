@@ -1,11 +1,11 @@
-# 로컬 서류 편집기
+# 박주임오피스
 
-Windows에서 쓰는 탭 방식의 로컬 편집기입니다. 파일의 확장자에 맞춰 같은 창에 한글, 워드, 스프레드시트, 슬라이드 또는 PDF 편집 화면을 엽니다. 이음오피스의 편집 화면과 rhwp 한글 엔진을 사용합니다.
+Windows에서 쓰는 탭 방식의 로컬 편집기입니다. 시작 화면에서 파일을 선택하거나 끌어 놓으면 확장자에 따라 한글, 워드, 스프레드시트, 슬라이드 또는 PDF 편집기를 엽니다. 박주임오피스의 화면은 Herdr 작업대의 밝은 색과 왼쪽 원형 창 버튼을 반영합니다. 문서 형식별 편집 기능은 이음오피스 모듈과 rhwp 한글 엔진을 사용합니다.
 
 ## Windows 설치와 실행
 
-1. [최신 릴리스](https://github.com/kijung4290/local-document-editor/releases/latest)에서 `LocalDocs-Setup-버전.exe`를 내려받아 실행합니다. Windows x64용이며 현재 Windows 사용자에게 설치됩니다.
-2. 시작 메뉴에서 **로컬 서류 편집기**를 실행합니다. **파일 열기** 또는 `Ctrl+O`를 사용하면 여러 파일을 탭으로 열 수 있습니다.
+1. [최신 릴리스](https://github.com/kijung4290/local-document-editor/releases/latest)에서 `ParkOffice-Setup-버전.exe`를 내려받아 실행합니다. Windows x64용이며 현재 Windows 사용자에게 설치됩니다.
+2. 시작 메뉴에서 **박주임오피스**를 실행합니다. **파일 선택** 또는 `Ctrl+O`를 사용하면 여러 파일을 탭으로 열 수 있습니다. 새 문서와 기존 문서 관리는 시작 화면의 왼쪽 메뉴에서 열 수 있습니다.
 3. 수정한 문서는 `Ctrl+S`로 저장합니다. 원본을 보관하려면 **다른 이름으로 저장**으로 별도 파일을 만드세요.
 
 설치 파일에는 문서 엔진과 문서 도구가 들어 있습니다. Windows Authenticode 인증서로 서명하지 않은 배포본이므로 SmartScreen에서 게시자를 확인할 수 없다는 안내가 표시될 수 있습니다.
@@ -52,7 +52,7 @@ npm run build:windows
 
 ## 사용한 오픈소스
 
-- [이음오피스](https://github.com/pblsketch/ieumoffice) · Apache-2.0. 데스크톱 셸과 형식별 편집 화면.
+- [이음오피스](https://github.com/pblsketch/ieumoffice) · Apache-2.0. 탭·문서 라우팅과 형식별 편집 모듈.
 - [rhwp](https://github.com/edwardkim/rhwp) · MIT. 이음오피스에 포함된 한글 렌더링과 편집 엔진.
 - [kordoc](https://github.com/chrisryugj/kordoc) · MIT. 로컬 문서 추출과 HWPX 양식 처리.
 - [electron-builder](https://github.com/electron-userland/electron-builder) · MIT. Windows 설치본 패키징과 자동 업데이트.

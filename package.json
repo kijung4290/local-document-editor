@@ -1,9 +1,9 @@
 {
   "name": "local-document-editor",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
-  "description": "파일 형식에 맞는 편집 화면을 제공하는 Windows 로컬 서류 편집기",
+  "description": "파일 형식에 맞는 편집기를 연결하는 Windows용 박주임오피스",
   "author": "kijung4290",
   "license": "Apache-2.0",
   "scripts": {
@@ -21,6 +21,7 @@
     "7zip-bin": "5.2.0",
     "electron-builder": "26.18.0",
     "electron-updater": "6.8.11",
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "rcedit": "5.0.2"
   }
 }

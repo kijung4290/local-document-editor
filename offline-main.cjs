@@ -47,7 +47,7 @@ net.Socket.prototype.connect = function connectLocally(...args) {
   if (typeof pipe === 'string' && /^\\\\[.?]\\pipe\\/i.test(pipe)) {
     return socketConnect.apply(this, args);
   }
-  const error = new Error('로컬 서류 편집기에서는 네트워크 연결을 사용할 수 없습니다.');
+  const error = new Error('박주임오피스의 문서 편집기에서는 네트워크 연결을 사용할 수 없습니다.');
   error.code = 'ENETUNREACH';
   process.nextTick(() => this.destroy(error));
   return this;
@@ -65,9 +65,10 @@ const statusChannels = new Set([
 const registerHandler = ipcMain.handle.bind(ipcMain);
 ipcMain.handle = (channel, handler) => registerHandler(channel,
   disabledChannel.test(channel) && !statusChannels.has(channel)
-    ? () => { throw new Error('로컬 서류 편집기에서는 외부 연동을 사용할 수 없습니다.'); }
+    ? () => { throw new Error('박주임오피스에서는 이 외부 연동을 사용할 수 없습니다.'); }
     : handler,
 );
 
+require('./park-main.cjs');
 require(`./${require('./package.json').upstreamMain}`);
 if (updater) updater.startUpdates(updateConfig);

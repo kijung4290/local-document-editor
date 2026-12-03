@@ -38,7 +38,7 @@ jobs:
         run: |
           $tag = $env:GITHUB_REF_NAME
           $version = $tag.Substring(1)
-          $setup = "release/LocalDocs-Setup-$version.exe"
+          $setup = "release/ParkOffice-Setup-$version.exe"
           $assets = @($setup, "$setup.blockmap", 'release/latest.yml')
           foreach ($asset in $assets) {
             if (-not (Test-Path -LiteralPath $asset -PathType Leaf)) { throw "릴리스 파일을 찾을 수 없습니다. $asset" }
@@ -46,7 +46,7 @@ jobs:
           $state = gh release view $tag --json isDraft --jq '.isDraft' 2>$null
           if ($LASTEXITCODE -eq 0 -and $state -eq 'false') { return }
           if ($LASTEXITCODE -ne 0) {
-            gh release create $tag --draft --verify-tag --title "로컬 서류 편집기 $tag" --generate-notes
+            gh release create $tag --draft --verify-tag --title "박주임오피스 $tag" --generate-notes
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
           gh release upload $tag @assets --clobber

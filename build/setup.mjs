@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { Arch, Platform, build } from 'electron-builder';
 import { fetchEngine, fetchNode } from './assets.mjs';
 import { prepare } from '../prepare-runtime.mjs';
+import { appIcon, productName } from './brand.mjs';
 
 const project = fileURLToPath(new URL('..', import.meta.url));
 const repository = 'kijung4290/local-document-editor';
@@ -61,19 +62,21 @@ export async function packageWindows(runtime, output, version) {
     publish: 'never',
     config: {
       appId: 'kr.wonju.LocalDocumentEditor',
-      productName: '로컬 서류 편집기',
+      productName,
       electronVersion: '43.8.10',
       extraMetadata: { version, main: 'offline-main.cjs' },
       directories: { output },
-      win: { target: 'nsis', executableName: 'LocalDocs', signAndEditExecutable: false },
+      win: { target: 'nsis', executableName: 'LocalDocs', icon: appIcon, signAndEditExecutable: false },
       nsis: {
         oneClick: true,
         perMachine: false,
         runAfterFinish: true,
         deleteAppDataOnUninstall: false,
-        artifactName: 'LocalDocs-Setup-${version}.${ext}',
-        shortcutName: '로컬 서류 편집기',
-        uninstallDisplayName: '로컬 서류 편집기',
+        artifactName: 'ParkOffice-Setup-${version}.${ext}',
+        installerIcon: appIcon,
+        uninstallerIcon: appIcon,
+        shortcutName: productName,
+        uninstallDisplayName: productName,
       },
       publish: {
         provider: 'generic', url: `https://github.com/${repository}/releases/latest/download/`,
