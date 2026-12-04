@@ -2,7 +2,7 @@ const { app, ipcMain, session, shell } = require('electron');
 const { existsSync, mkdirSync, writeFileSync } = require('node:fs');
 const net = require('node:net');
 const path = require('node:path');
-const { permitAiSocket, wrapAiHandler } = require('./park-local-ai.cjs');
+const { aiHosts, installAiNetwork, permittedAiBrowser, permitAiSocket, wrapAiHandler } = require('./park-ai-network.cjs');
 
 const profile = path.join(app.getPath('appData'), 'LocalDocumentEditor');
 mkdirSync(profile, { recursive: true });
@@ -25,7 +25,8 @@ const updateConfigPath = path.join(__dirname, 'local-update-config.json');
 const updateConfig = existsSync(updateConfigPath) ? require(updateConfigPath) : null;
 const updater = updateConfig ? require('./local-updater.cjs') : null;
 const hosts = updater?.updateHosts ?? [];
-app.commandLine.appendSwitch('host-resolver-rules', ['MAP * ~NOTFOUND', ...hosts.map((host) => `EXCLUDE ${host}`)].join(', '));
+app.commandLine.appendSwitch('host-resolver-rules',
+  ['MAP * ~NOTFOUND', ...[...hosts, ...aiHosts].map((host) => `EXCLUDE ${host}`)].join(', '));
 
 // 편집기가 사용하는 로컬 파일, Blob 및 등록된 미디어 프로토콜은 허용합니다.
 const networkRequest = /^(?:https?|wss?|ftp):/i;
@@ -39,8 +40,9 @@ function protectSession(currentSession) {
 }
 app.on('session-created', protectSession);
 app.whenReady().then(() => protectSession(session.defaultSession));
+installAiNetwork(session);
 
-// 메인 프로세스의 TCP 연결은 차단합니다. Windows 로컬 파이프 IPC는 유지합니다.
+// Node TCP는 선택한 로컬 AI에서만 사용합니다. Windows 로컬 파이프 IPC는 유지합니다.
 const socketConnect = net.Socket.prototype.connect;
 net.Socket.prototype.connect = function connectLocally(...args) {
   const first = Array.isArray(args[0]) ? args[0][0] : args[0];
@@ -56,13 +58,19 @@ net.Socket.prototype.connect = function connectLocally(...args) {
 
 const openExternal = shell.openExternal.bind(shell);
 shell.openExternal = async (address) => {
-  if (address === 'https://github.com/kijung4290/local-document-editor') await openExternal(address);
+  if (address === 'https://github.com/kijung4290/local-document-editor' || permittedAiBrowser(address)) return openExternal(address);
+  throw new Error('박주임 오피스에서 열 수 없는 외부 주소입니다.');
 };
 
-// 편집 IPC는 원래 검사를 사용하고, 외부 연동을 시작하는 호출은 실행 전에 막습니다.
+// 설정, 로그인 및 모델을 관리하는 호출은 원본의 입력 검사를 그대로 사용합니다.
 const disabledChannel = /^(?:agent|ai|cloud|connector|connectors|drive|github|oauth|ollama|subscription|update)(?:$|[:-])|:ai-|-subscription:|read-url|open-url|web-search|web-fetch|fetch-url|mobile-bridge|mcp-server|home:(?:open-agent-window|set-mcp-settings)/i;
-const statusChannels = new Set([
-  'ai:get-settings', 'ai:set-settings', 'ai:local-test-cancel', 'ai:stream-cancel', 'ai:tool-capabilities',
+const allowedChannels = new Set([
+  'ai:get-settings', 'ai:set-settings', 'ai:open-model-settings', 'ai:tool-capabilities',
+  'ai:local-test-cancel', 'ai:stream-cancel', 'ai:acp-tool-result', 'ai:codex-models',
+  'ai:subscription-statuses', 'ai:subscription-recheck', 'ai:subscription-login',
+  'ai:subscription-logout', 'ai:subscription-install', 'ai:subscription-update',
+  'ai:subscription-cancel-login', 'ai:subscription-metered', 'ai:subscription-off',
+  'home:open-subscription-install-help',
   'app:ai-job-count', 'drive:state', 'drive:connected', 'drive:ai-enabled',
   'sheets:ai-tool-capabilities', 'slides:ai-tool-capabilities', 'slides:ai-default-fonts',
   'slides:ai-template-selection-get',
@@ -70,7 +78,7 @@ const statusChannels = new Set([
 const registerHandler = ipcMain.handle.bind(ipcMain);
 ipcMain.handle = (channel, handler) => registerHandler(channel,
   wrapAiHandler(channel, handler) ?? (
-    disabledChannel.test(channel) && !statusChannels.has(channel)
+    disabledChannel.test(channel) && !allowedChannels.has(channel)
       ? () => { throw new Error('박주임 오피스에서는 이 외부 연동을 사용할 수 없습니다.'); }
       : handler
   ),

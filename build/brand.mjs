@@ -2,6 +2,8 @@ import { appendFile, cp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { rcedit } from 'rcedit';
+import { replaceRequired } from './patch.mjs';
+import { patchTabRenderer } from './tabs.mjs';
 
 export const productName = '박주임 오피스';
 export const repository = 'kijung4290/local-document-editor';
@@ -9,11 +11,6 @@ const repositoryUrl = `https://github.com/${repository}`;
 const credit = `${productName}는 이음오피스 오픈소스를 활용해 만들었습니다.`;
 const ui = fileURLToPath(new URL('../ui/', import.meta.url));
 export const appIcon = join(ui, 'park-icon.ico');
-
-function replaceRequired(source, oldText, newText) {
-  if (source.split(oldText).length !== 2) throw new Error(`기반 화면에서 변경 지점을 확인하지 못했습니다. ${oldText}`);
-  return source.replace(oldText, () => newText);
-}
 
 export function brandMain(source) {
   const changes = [
@@ -27,6 +24,7 @@ export function brandMain(source) {
   return changes.reduce((main, [oldText, newText]) => replaceRequired(main, oldText, newText), source)
     .replaceAll('setAiUserAgent(`${index$1.PRODUCT_NAME}/${require$$1.app.getVersion()}`);',
       () => 'setAiUserAgent(`${AI_DEFAULT_USER_AGENT}/${require$$1.app.getVersion()}`);')
+    .replaceAll('  setRescueFetch((url2, init) => require$$1.net.fetch(url2, init));', '')
     .replaceAll('<meta:generator>IeumOffice</meta:generator>', `<meta:generator>${productName}</meta:generator>`);
 }
 
@@ -83,6 +81,10 @@ export async function addBrandUi(archiveRoot) {
     return file === aboutFiles[0] ? brandAbout(result) : result;
   }, (file) => file !== index);
   const html = await readFile(index, 'utf8');
+  const shellScripts = [...html.matchAll(/<script type="module"[^>]*src="\.\/assets\/([^"]+\.js)"/g)];
+  if (shellScripts.length !== 1) throw new Error('기반 탭 화면을 확인하지 못했습니다.');
+  const shellScript = join(assets, shellScripts[0][1]);
+  await writeFile(shellScript, patchTabRenderer(await readFile(shellScript, 'utf8')));
   const renamed = replaceRequired(html, '<title>IeumOffice</title>', `<title>${productName}</title>`);
   const branded = replaceRequired(renamed, '</head>', '  <link rel="stylesheet" href="./park-shell.css">\n    <script defer src="./park-shell.js"></script>\n  </head>');
   const preload = await readFile(join(ui, 'preload.cjs'), 'utf8');
@@ -96,7 +98,7 @@ export async function addBrandUi(archiveRoot) {
       .map((name) => cp(join(ui, 'park-icon.png'), join(assets, name))),
     cp(join(ui, 'editor.css'), join(archiveRoot, 'park-editor.css')),
     cp(join(ui, 'main.cjs'), join(archiveRoot, 'park-main.cjs')),
-    cp(join(ui, 'local-ai.cjs'), join(archiveRoot, 'park-local-ai.cjs')),
+    cp(join(ui, 'ai-network.cjs'), join(archiveRoot, 'park-ai-network.cjs')),
     appendFile(join(archiveRoot, 'out', 'preload', 'index.js'), `\n${preload}`),
   ]);
 }
