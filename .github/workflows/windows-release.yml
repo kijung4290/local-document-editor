@@ -32,6 +32,7 @@ jobs:
             throw 'package.json의 버전과 일치하는 태그를 선택해야 합니다.'
           }
       - run: npm ci --omit=optional --no-fund
+      - run: npm test
       - run: npm run build:windows
       - name: 공개 릴리스 게시
         shell: pwsh

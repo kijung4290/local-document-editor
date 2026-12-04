@@ -12,7 +12,7 @@ export const appIcon = join(ui, 'park-icon.ico');
 
 function replaceRequired(source, oldText, newText) {
   if (source.split(oldText).length !== 2) throw new Error(`기반 화면에서 변경 지점을 확인하지 못했습니다. ${oldText}`);
-  return source.replace(oldText, newText);
+  return source.replace(oldText, () => newText);
 }
 
 export function brandMain(source) {
@@ -26,7 +26,7 @@ export function brandMain(source) {
   ];
   return changes.reduce((main, [oldText, newText]) => replaceRequired(main, oldText, newText), source)
     .replaceAll('setAiUserAgent(`${index$1.PRODUCT_NAME}/${require$$1.app.getVersion()}`);',
-      'setAiUserAgent(`${AI_DEFAULT_USER_AGENT}/${require$$1.app.getVersion()}`);')
+      () => 'setAiUserAgent(`${AI_DEFAULT_USER_AGENT}/${require$$1.app.getVersion()}`);')
     .replaceAll('<meta:generator>IeumOffice</meta:generator>', `<meta:generator>${productName}</meta:generator>`);
 }
 

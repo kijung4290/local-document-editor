@@ -1,12 +1,13 @@
 {
   "name": "local-document-editor",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "private": true,
   "type": "module",
   "description": "파일 형식에 맞는 편집기를 연결하는 Windows용 박주임 오피스",
   "author": "kijung4290",
   "license": "Apache-2.0",
   "scripts": {
+    "test": "node --test",
     "prepare:runtime": "node prepare-runtime.mjs",
     "build:windows": "node build/setup.mjs",
     "start": "node launch.mjs",
