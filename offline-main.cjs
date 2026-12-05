@@ -29,14 +29,15 @@ app.commandLine.appendSwitch('host-resolver-rules',
   ['MAP * ~NOTFOUND', ...[...hosts, ...aiHosts].map((host) => `EXCLUDE ${host}`)].join(', '));
 
 // 편집기가 사용하는 로컬 파일, Blob 및 등록된 미디어 프로토콜은 허용합니다.
-const networkRequest = /^(?:https?|wss?|ftp):/i;
-const blockNetwork = (details, done) => done({ cancel: networkRequest.test(details.url) });
+// 네트워크 주소만 필터로 걸러 받아, 편집기 파일 요청이 메인 프로세스 JS를 거치지 않게 합니다.
+const networkUrls = { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*', 'ftp://*/*'] };
+const blockNetwork = (details, done) => done({ cancel: true });
 const guardedSessions = new WeakSet();
 function protectSession(currentSession) {
   if (guardedSessions.has(currentSession)) return;
   guardedSessions.add(currentSession);
-  currentSession.webRequest.onBeforeRequest(blockNetwork);
-  currentSession.webRequest.onBeforeSendHeaders(blockNetwork);
+  currentSession.webRequest.onBeforeRequest(networkUrls, blockNetwork);
+  currentSession.webRequest.onBeforeSendHeaders(networkUrls, blockNetwork);
 }
 app.on('session-created', protectSession);
 app.whenReady().then(() => protectSession(session.defaultSession));

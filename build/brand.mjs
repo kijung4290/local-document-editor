@@ -7,6 +7,8 @@ import { patchTabRenderer } from './tabs.mjs';
 
 export const productName = '박주임 오피스';
 export const repository = 'kijung4290/local-document-editor';
+// 창이 처음 뜰 때의 배경색. ui/shell.css의 --park-canvas와 같아야 시작할 때 다른 색이 번쩍이지 않습니다.
+export const canvasColors = { light: '#f3f5f9', dark: '#1e1f22' };
 const repositoryUrl = `https://github.com/${repository}`;
 const credit = `${productName}는 이음오피스 오픈소스를 활용해 만들었습니다.`;
 const ui = fileURLToPath(new URL('../ui/', import.meta.url));
@@ -20,6 +22,8 @@ export function brandMain(source) {
     ['shellWindow.setTitleBarOverlay(tabStripOverlay(require$$1.nativeTheme.shouldUseDarkColors, currentUiScale));', ''],
     ['const GITHUB_REPO_SLUG = index$1.PRODUCT_REPO_SLUG;', `const GITHUB_REPO_SLUG = ${JSON.stringify(repository)};`],
     ['const AI_DEFAULT_USER_AGENT = index$1.PRODUCT_NAME;', 'const AI_DEFAULT_USER_AGENT = "ParkOffice";'],
+    ['const SHELL_BACKGROUND_LIGHT = "#ffffff";', `const SHELL_BACKGROUND_LIGHT = ${JSON.stringify(canvasColors.light)};`],
+    ['const SHELL_BACKGROUND_DARK = "#1e1e1e";', `const SHELL_BACKGROUND_DARK = ${JSON.stringify(canvasColors.dark)};`],
   ];
   return changes.reduce((main, [oldText, newText]) => replaceRequired(main, oldText, newText), source)
     .replaceAll('setAiUserAgent(`${index$1.PRODUCT_NAME}/${require$$1.app.getVersion()}`);',

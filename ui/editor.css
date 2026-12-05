@@ -1,56 +1,60 @@
-/* 파일 편집 영역의 글자·셀·슬라이드 고유 서식은 편집 엔진이 그대로 그립니다. */
-:root {
-  --park-editor-ink: #153c35;
-  --park-editor-accent: #175ead;
-  --park-editor-tint: #e7f0ff;
-  --park-editor-border: #d3dce8;
-  --park-editor-paper: #fff;
-  --park-editor-surface: #f4f6f9;
-}
+/* 파일 편집 영역의 글자·셀·슬라이드 고유 서식은 편집 엔진이 그대로 그립니다.
+   밝은 테마에서만 시작 화면과 같은 색을 입히고, 어두운 테마는 편집기의 기본 색을 그대로 씁니다. */
+@media (prefers-color-scheme: light) {
+  /* :where()로 감싸 기존 규칙과 같은 우선순위를 유지합니다. */
+  :where(:root:not([data-theme='dark']):not([data-theme-effective='dark'])) {
+    --park-editor-ink: #172536;
+    --park-editor-accent: #1a5fb4;
+    --park-editor-tint: #e6eefa;
+    --park-editor-border: #dde3ec;
+    --park-editor-paper: #fff;
+    --park-editor-surface: #f5f7fa;
 
-:where(.ribbon, .ribbon-root, .toolbar, .menu-bar, .menubar, .toolbar-container, .editor-toolbar, #toolbar, #menu-bar, #icon-toolbar) {
-  --ribbon-bg: var(--park-editor-paper);
-  --ribbon-text: var(--park-editor-ink);
-  --ribbon-border: var(--park-editor-border);
-  --ribbon-accent: var(--park-editor-accent);
-  --ribbon-hover: var(--park-editor-tint);
-  --ribbon-active: var(--park-editor-tint);
-  --surface: var(--park-editor-surface);
-  --text: var(--park-editor-ink);
-  --border: var(--park-editor-border);
-  --accent: var(--park-editor-accent);
-  background: var(--park-editor-paper) !important;
-  color: var(--park-editor-ink) !important;
-  border-color: var(--park-editor-border) !important;
-}
+    :where(.ribbon, .ribbon-root, .toolbar, .menu-bar, .menubar, .toolbar-container, .editor-toolbar, #toolbar, #menu-bar, #icon-toolbar) {
+      --ribbon-bg: var(--park-editor-paper);
+      --ribbon-text: var(--park-editor-ink);
+      --ribbon-border: var(--park-editor-border);
+      --ribbon-accent: var(--park-editor-accent);
+      --ribbon-hover: var(--park-editor-tint);
+      --ribbon-active: var(--park-editor-tint);
+      --surface: var(--park-editor-surface);
+      --text: var(--park-editor-ink);
+      --border: var(--park-editor-border);
+      --accent: var(--park-editor-accent);
+      background: var(--park-editor-paper) !important;
+      color: var(--park-editor-ink) !important;
+      border-color: var(--park-editor-border) !important;
+    }
 
-:is(.ribbon-tabs, .ribbon-band, .ribbon-body, .toolbar-top, .toolbar-secondary, .ribbon-group, .toolbar-section) {
-  background-color: var(--park-editor-paper) !important;
-  border-color: var(--park-editor-border) !important;
-  color: var(--park-editor-ink) !important;
-}
+    :is(.ribbon-tabs, .ribbon-band, .ribbon-body, .toolbar-top, .toolbar-secondary, .ribbon-group, .toolbar-section) {
+      background-color: var(--park-editor-paper) !important;
+      border-color: var(--park-editor-border) !important;
+      color: var(--park-editor-ink) !important;
+    }
 
-:is(.ribbon, .toolbar, .menu-bar, .menubar, .editor-toolbar, #toolbar, #menu-bar, #icon-toolbar) :is(button, [role='tab']) {
-  border-radius: 6px;
-}
-:is(.ribbon, .toolbar, .menu-bar, .menubar, .editor-toolbar, #toolbar, #menu-bar, #icon-toolbar) button:not(:disabled):hover,
-:is(.ribbon-tab, .toolbar-button)[aria-selected='true'],
-:is(.ribbon-tab, .toolbar-button)[aria-pressed='true'],
-.ribbon-tab.active {
-  background-color: var(--park-editor-tint) !important;
-  color: var(--park-editor-accent) !important;
-}
+    :is(.ribbon, .toolbar, .menu-bar, .menubar, .editor-toolbar, #toolbar, #menu-bar, #icon-toolbar) :is(button, [role='tab']) {
+      border-radius: 6px;
+    }
+    :is(.ribbon, .toolbar, .menu-bar, .menubar, .editor-toolbar, #toolbar, #menu-bar, #icon-toolbar) button:not(:disabled):hover,
+    :is(.ribbon-tab, .toolbar-button)[aria-selected='true'],
+    :is(.ribbon-tab, .toolbar-button)[aria-pressed='true'],
+    .ribbon-tab.active {
+      background-color: var(--park-editor-tint) !important;
+      color: var(--park-editor-accent) !important;
+    }
 
-:is(.toolbar, .ribbon, .editor-toolbar) :is(button, select, input):focus-visible {
-  outline: 2px solid var(--park-editor-accent);
-  outline-offset: -2px;
-}
+    :is(.toolbar, .ribbon, .editor-toolbar) :is(button, select, input):focus-visible {
+      outline: 2px solid var(--park-editor-accent);
+      outline-offset: -2px;
+    }
 
-:is(.sheet-tabs, .sheet-tab-bar, .status-bar, .statusbar, #status-bar, .slide-thumbnail-pane, .thumbnail-sidebar, #h-ruler, #v-ruler) {
-  background-color: var(--park-editor-surface) !important;
-  border-color: var(--park-editor-border) !important;
-  color: var(--park-editor-ink) !important;
-}
+    :is(.sheet-tabs, .sheet-tab-bar, .status-bar, .statusbar, #status-bar, .slide-thumbnail-pane, .thumbnail-sidebar, #h-ruler, #v-ruler) {
+      background-color: var(--park-editor-surface) !important;
+      border-color: var(--park-editor-border) !important;
+      color: var(--park-editor-ink) !important;
+    }
 
-/* 한글의 종이와 눈금은 두고, 쪽 바깥 작업 영역에 시작 화면과 같은 색을 씁니다. */
-#scroll { background-color: #f1f4f8 !important; }
+    /* 한글의 종이와 눈금은 두고, 쪽 바깥 작업 영역에 시작 화면과 같은 색을 씁니다. */
+    #scroll { background-color: #f3f5f9 !important; }
+  }
+}

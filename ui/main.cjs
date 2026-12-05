@@ -28,7 +28,8 @@ ipcMain.handle('park:window-action', (event, action) => {
 });
 
 app.on('web-contents-created', (_, contents) => {
-  contents.on('did-finish-load', () => {
+  // 문서 구조가 준비되는 즉시 색을 넣어, 편집기가 기본 색으로 잠깐 보였다 바뀌지 않게 합니다.
+  contents.on('dom-ready', () => {
     if (isEditor(contents.getURL())) void contents.insertCSS(colors, { cssOrigin: 'user' }).catch(() => {});
   });
   contents.on('did-frame-finish-load', (_, main, processId, routingId) => {

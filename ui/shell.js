@@ -13,51 +13,103 @@ const kinds = {
   html: ['HTML', 'text'], htm: ['HTML', 'text'], epub: ['전자책', 'word'],
 };
 
+// 새로 만들기 버튼: [기반 API 이름, 표시 이름, 아이콘 글자, 색 구분]
+const creators = [
+  ['newHwp', '한글 문서', '한', 'hwp'],
+  ['newDoc', '워드 문서', 'W', 'word'],
+  ['newSheet', '스프레드시트', 'X', 'sheet'],
+  ['newSlide', '프레젠테이션', 'P', 'slides'],
+  ['newMarkdown', '메모(마크다운)', 'M', 'text'],
+];
+
+const svg = (paths, size = 18) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${paths}</svg>`;
+const icons = {
+  folder: '<path d="M3.5 7.5a2 2 0 0 1 2-2h3.6l2 2h7.4a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  plus: '<path d="M12 5.5v13M5.5 12h13"/>',
+  library: '<path d="M5 4.5h4v15H5zM11 4.5h4v15h-4z"/><path d="m17 5.2 2.3-.6 2 14.6-2.3.6z"/>',
+};
+
 const launcher = document.createElement('main');
 launcher.id = 'park-launcher';
-launcher.setAttribute('aria-label', `${productName} 파일 열기`);
+launcher.setAttribute('aria-label', `${productName} 시작 화면`);
 launcher.innerHTML = `
   <aside class="park-sidebar" aria-label="문서 탐색">
     <div class="park-brand"><img src="./park-icon.png" alt=""><strong>${productName}</strong></div>
     <nav class="park-nav" aria-label="파일 메뉴">
-      <button class="park-nav-item current" data-action="browse" type="button"><span aria-hidden="true">◫</span>파일 열기</button>
-      <button class="park-nav-item" data-action="recents" type="button"><span aria-hidden="true">◷</span>최근 파일</button>
-      <button class="park-nav-item" data-action="new" type="button"><span aria-hidden="true">＋</span>새 문서</button>
+      <button class="park-nav-item current" data-action="browse" type="button">${svg(icons.folder)}<span>파일 열기</span></button>
+      <button class="park-nav-item" data-action="recents" type="button">${svg(icons.clock)}<span>최근 파일</span></button>
+      <button class="park-nav-item" data-action="new" type="button">${svg(icons.plus)}<span>새 문서</span></button>
     </nav>
-    <button class="park-nav-item park-library" data-action="library" type="button"><span aria-hidden="true">▤</span>파일 관리</button>
+    <button class="park-nav-item park-library" data-action="library" type="button">${svg(icons.library)}<span>파일 관리</span></button>
   </aside>
   <section class="park-workspace" aria-labelledby="park-title">
     <header class="park-workspace-head">
+      <p class="park-date"></p>
       <h1 id="park-title">어떤 파일을 열까요?</h1>
-      <p>파일을 열면 형식에 맞는 편집기가 시작됩니다.</p>
     </header>
-    <button class="park-drop" data-action="browse" type="button" aria-label="파일 열기">
-      <span class="park-drop-glyph" aria-hidden="true"><i></i></span>
-      <span class="park-drop-copy"><strong>파일 선택</strong><span>이곳에 파일을 끌어다 놓아도 됩니다.</span></span>
+    <button class="park-drop" data-action="browse" type="button" aria-label="파일 열기" aria-describedby="park-drop-help">
+      <span class="park-drop-glyph" aria-hidden="true">${svg(icons.folder, 26)}</span>
+      <span class="park-drop-copy">
+        <strong>파일 열기</strong>
+        <span id="park-drop-help">파일을 이곳에 끌어다 놓아도 됩니다. 한글·워드·엑셀·파워포인트·PDF·마크다운</span>
+      </span>
       <kbd aria-hidden="true">Ctrl+O</kbd>
     </button>
-    <div class="park-formats" aria-label="지원하는 주요 파일 형식">
-      <span>HWP · HWPX</span><span>DOCX</span><span>XLSX</span><span>PPTX</span><span>PDF</span><span>MD</span>
-    </div>
+    <section class="park-create" aria-labelledby="park-create-title">
+      <h2 id="park-create-title">새로 만들기</h2>
+      <div class="park-create-grid"></div>
+    </section>
     <section class="park-recents" aria-labelledby="park-recents-title">
-      <h2 id="park-recents-title" tabindex="-1">최근 파일</h2>
+      <div class="park-section-head">
+        <h2 id="park-recents-title" tabindex="-1">최근 파일</h2>
+        <button class="park-more" data-action="library" type="button" hidden>모두 보기</button>
+      </div>
       <ul class="park-recent-list"></ul>
-      <p class="park-empty" hidden>이곳에 최근에 연 파일이 표시됩니다.</p>
+      <p class="park-empty" hidden>최근에 연 파일이 이곳에 표시됩니다.</p>
     </section>
     <p class="park-status" aria-live="polite" role="status"></p>
   </section>`;
+
+const createGrid = launcher.querySelector('.park-create-grid');
+for (const [method, label, glyph, kind] of creators) {
+  if (typeof home?.[method] !== 'function') continue;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'park-create-item';
+  button.dataset.create = method;
+  const badge = document.createElement('span');
+  badge.className = `park-type ${kind}`;
+  badge.setAttribute('aria-hidden', 'true');
+  badge.textContent = glyph;
+  const text = document.createElement('span');
+  text.textContent = label;
+  button.append(badge, text);
+  createGrid.append(button);
+}
+const moreTypes = document.createElement('button');
+moreTypes.type = 'button';
+moreTypes.className = 'park-create-item park-create-more';
+moreTypes.dataset.action = 'new';
+moreTypes.innerHTML = `<span class="park-type more" aria-hidden="true">${svg(icons.plus, 16)}</span><span>다른 형식</span>`;
+createGrid.append(moreTypes);
 
 const caption = document.createElement('div');
 caption.className = 'park-caption';
 caption.setAttribute('role', 'group');
 caption.setAttribute('aria-label', '창 제어');
-for (const [action, label, glyph] of [['close', '창 닫기', '×'], ['minimize', '창 최소화', '−'], ['maximize', '창 최대화 또는 복원', '⌃']]) {
+const captionGlyphs = {
+  close: '<path d="M8.5 8.5l7 7M15.5 8.5l-7 7"/>',
+  minimize: '<path d="M7.5 12h9"/>',
+  maximize: '<path d="M12 7.5v9M7.5 12h9"/>',
+};
+for (const [action, label] of [['close', '창 닫기'], ['minimize', '창 최소화'], ['maximize', '창 최대화 또는 복원']]) {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = `park-light park-${action}`;
   button.title = label;
   button.setAttribute('aria-label', label);
-  button.textContent = glyph;
+  button.innerHTML = svg(captionGlyphs[action], 10);
   button.addEventListener('click', () => { void controls.windowAction(action); });
   caption.append(button);
 }
@@ -65,16 +117,56 @@ for (const [action, label, glyph] of [['close', '창 닫기', '×'], ['minimize'
 const back = document.createElement('button');
 back.type = 'button';
 back.className = 'park-back';
-back.textContent = '파일 열기 화면';
+back.textContent = '시작 화면으로';
 back.hidden = true;
 
 let active = false;
 let showLibrary = false;
 let request = 0;
 let browsing = false;
+let creating = false;
 const recentList = launcher.querySelector('.park-recent-list');
 const empty = launcher.querySelector('.park-empty');
 const status = launcher.querySelector('.park-status');
+const moreRecents = launcher.querySelector('.park-more');
+const dateLabel = launcher.querySelector('.park-date');
+
+const dayFormat = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' });
+const timeFormat = new Intl.DateTimeFormat('ko-KR', { hour: 'numeric', minute: '2-digit' });
+const shortDate = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric' });
+const fullDate = new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' });
+
+function modifiedLabel(ms) {
+  if (!Number.isFinite(ms) || ms <= 0) return '';
+  const date = new Date(ms);
+  const now = new Date();
+  const minutes = Math.floor((now - date) / 60000);
+  if (minutes >= 0 && minutes < 1) return '방금 수정';
+  if (minutes >= 0 && minutes < 60) return `${minutes}분 전 수정`;
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  if (ms >= startOfToday) return `오늘 ${timeFormat.format(date)} 수정`;
+  if (ms >= startOfToday - 86400000) return '어제 수정';
+  return `${(date.getFullYear() === now.getFullYear() ? shortDate : fullDate).format(date)} 수정`;
+}
+
+// 긴 폴더 경로는 드라이브와 마지막 폴더들을 남기고 가운데를 줄입니다. 전체 경로는 툴팁에 있습니다.
+function folderOf(file, limit = 56) {
+  const path = typeof file.path === 'string' ? file.path : '';
+  const cut = Math.max(path.lastIndexOf('\\'), path.lastIndexOf('/'));
+  const folder = cut > 0 ? path.slice(0, cut) : '';
+  if (/^[a-z]:$/i.test(folder)) return `${folder}\\`;
+  if (folder.length <= limit) return folder;
+  const separator = folder.includes('\\') ? '\\' : '/';
+  const parts = folder.split(separator);
+  const tail = [];
+  let length = parts[0].length + 2;
+  for (let index = parts.length - 1; index > 0 && length + parts[index].length + 1 <= limit; index--) {
+    tail.unshift(parts[index]);
+    length += parts[index].length + 1;
+  }
+  if (!tail.length) tail.push(parts.at(-1));
+  return [parts[0], '…', ...tail].join(separator);
+}
 
 function fileRow(file) {
   const ext = file.ext?.toLowerCase() || '';
@@ -88,12 +180,19 @@ function fileRow(file) {
   const badge = document.createElement('span');
   badge.className = `park-file-icon ${kind}`;
   badge.textContent = ext.toUpperCase() || 'FILE';
+  badge.setAttribute('aria-label', name);
+  const copy = document.createElement('span');
+  copy.className = 'park-file-copy';
   const nameLabel = document.createElement('strong');
   nameLabel.textContent = file.name;
-  const kindLabel = document.createElement('span');
-  kindLabel.className = 'park-file-kind';
-  kindLabel.textContent = file.missing ? '파일 위치 확인 필요' : name;
-  row.append(badge, nameLabel, kindLabel);
+  const folderLabel = document.createElement('span');
+  folderLabel.className = 'park-file-folder';
+  folderLabel.textContent = file.missing ? '파일 위치 확인 필요' : folderOf(file);
+  copy.append(nameLabel, folderLabel);
+  const meta = document.createElement('span');
+  meta.className = 'park-file-meta';
+  meta.textContent = file.missing ? '' : modifiedLabel(file.mtimeMs);
+  row.append(badge, copy, meta);
   li.append(row);
   row.addEventListener('click', () => {
     status.textContent = '';
@@ -104,11 +203,13 @@ function fileRow(file) {
 
 async function refreshRecents() {
   const current = ++request;
+  dateLabel.textContent = dayFormat.format(new Date());
   try {
-    const { entries } = await home.recents({ limit: 7 });
+    const { entries, totalAll } = await home.recents({ limit: 8 });
     if (current !== request) return;
     recentList.replaceChildren(...entries.map(fileRow));
     empty.hidden = entries.length > 0;
+    moreRecents.hidden = !(totalAll > entries.length);
   } catch {
     if (current === request) status.textContent = '최근 파일을 불러오지 못했습니다.';
   }
@@ -122,6 +223,7 @@ function paint() {
   back.hidden = !active || !showLibrary || Boolean(relatedDialog);
   if (legacy) legacy.inert = useLauncher;
   document.documentElement.classList.toggle('park-open-visible', useLauncher);
+  document.documentElement.classList.toggle('park-library-visible', active && !useLauncher);
 }
 
 function setLibrary(value) {
@@ -146,7 +248,25 @@ async function browse() {
   }
 }
 
+async function create(method) {
+  if (creating) return;
+  creating = true;
+  status.textContent = '';
+  try {
+    await home[method]();
+  } catch {
+    status.textContent = '새 문서를 만들지 못했습니다.';
+  } finally {
+    creating = false;
+  }
+}
+
 launcher.addEventListener('click', (event) => {
+  const creator = event.target.closest('[data-create]');
+  if (creator) {
+    void create(creator.dataset.create);
+    return;
+  }
   const button = event.target.closest('[data-action]');
   if (!button) return;
   switch (button.dataset.action) {
