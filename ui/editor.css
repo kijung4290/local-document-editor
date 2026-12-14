@@ -3,12 +3,12 @@
 @media (prefers-color-scheme: light) {
   /* :where()로 감싸 기존 규칙과 같은 우선순위를 유지합니다. */
   :where(:root:not([data-theme='dark']):not([data-theme-effective='dark'])) {
-    --park-editor-ink: #172536;
-    --park-editor-accent: #1a5fb4;
-    --park-editor-tint: #e6eefa;
-    --park-editor-border: #dde3ec;
+    --park-editor-ink: #191f28;
+    --park-editor-accent: #2266cc;
+    --park-editor-tint: #dce9fe;
+    --park-editor-border: #dde1e8;
     --park-editor-paper: #fff;
-    --park-editor-surface: #f5f7fa;
+    --park-editor-surface: #f3f4f7;
 
     :where(.ribbon, .ribbon-root, .toolbar, .menu-bar, .menubar, .toolbar-container, .editor-toolbar, #toolbar, #menu-bar, #icon-toolbar) {
       --ribbon-bg: var(--park-editor-paper);
@@ -33,7 +33,7 @@
     }
 
     :is(.ribbon, .toolbar, .menu-bar, .menubar, .editor-toolbar, #toolbar, #menu-bar, #icon-toolbar) :is(button, [role='tab']) {
-      border-radius: 6px;
+      border-radius: 8px 9px 7px 9px;
     }
     :is(.ribbon, .toolbar, .menu-bar, .menubar, .editor-toolbar, #toolbar, #menu-bar, #icon-toolbar) button:not(:disabled):hover,
     :is(.ribbon-tab, .toolbar-button)[aria-selected='true'],
@@ -55,6 +55,6 @@
     }
 
     /* 한글의 종이와 눈금은 두고, 쪽 바깥 작업 영역에 시작 화면과 같은 색을 씁니다. */
-    #scroll { background-color: #f3f5f9 !important; }
+    #scroll { background-color: #eceef2 !important; }
   }
 }

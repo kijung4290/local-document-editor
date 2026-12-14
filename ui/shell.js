@@ -45,8 +45,11 @@ launcher.innerHTML = `
   </aside>
   <section class="park-workspace" aria-labelledby="park-title">
     <header class="park-workspace-head">
-      <p class="park-date"></p>
-      <h1 id="park-title">어떤 파일을 열까요?</h1>
+      <div class="park-greeting">
+        <p class="park-date"></p>
+        <h1 id="park-title">어떤 파일을 열까요?</h1>
+      </div>
+      <img class="park-mascot" src="./park-character.svg" alt="" draggable="false">
     </header>
     <button class="park-drop" data-action="browse" type="button" aria-label="파일 열기" aria-describedby="park-drop-help">
       <span class="park-drop-glyph" aria-hidden="true">${svg(icons.folder, 26)}</span>

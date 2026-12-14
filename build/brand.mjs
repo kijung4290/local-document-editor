@@ -8,7 +8,7 @@ import { patchTabRenderer } from './tabs.mjs';
 export const productName = '박주임 오피스';
 export const repository = 'kijung4290/local-document-editor';
 // 창이 처음 뜰 때의 배경색. ui/shell.css의 --park-canvas와 같아야 시작할 때 다른 색이 번쩍이지 않습니다.
-export const canvasColors = { light: '#f3f5f9', dark: '#1e1f22' };
+export const canvasColors = { light: '#eceef2', dark: '#1b1f27' };
 const repositoryUrl = `https://github.com/${repository}`;
 const credit = `${productName}는 이음오피스 오픈소스를 활용해 만들었습니다.`;
 const ui = fileURLToPath(new URL('../ui/', import.meta.url));
@@ -97,6 +97,9 @@ export async function addBrandUi(archiveRoot) {
     cp(join(ui, 'shell.css'), join(renderer, 'park-shell.css')),
     cp(join(ui, 'shell.js'), join(renderer, 'park-shell.js')),
     cp(join(ui, 'park-icon.png'), join(renderer, 'park-icon.png')),
+    cp(join(ui, 'park-character.svg'), join(renderer, 'park-character.svg')),
+    cp(join(ui, 'PretendardVariable.woff2'), join(renderer, 'PretendardVariable.woff2')),
+    cp(join(ui, 'Pretendard-OFL.txt'), join(renderer, 'Pretendard-OFL.txt')),
     cp(join(ui, 'park-lockup.png'), join(assets, 'park-lockup.png')),
     ...names.filter((name) => /^app-icon-[\w-]+\.png$/.test(name))
       .map((name) => cp(join(ui, 'park-icon.png'), join(assets, name))),

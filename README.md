@@ -1,6 +1,6 @@
 # 박주임 오피스
 
-Windows에서 쓰는 탭 방식의 로컬 편집기입니다. 시작 화면에서 파일을 선택하거나 끌어 놓으면 확장자에 따라 한글, 워드, 스프레드시트, 슬라이드 또는 PDF 편집기를 엽니다. 한글·워드·스프레드시트·프레젠테이션·메모 문서는 시작 화면의 **새로 만들기**에서 한 번에 만들 수 있고, 최근 파일은 폴더 위치와 수정 시각을 함께 보여 줍니다. 화면은 Herdr 작업대의 밝은 색과 왼쪽 원형 창 버튼을 반영하며, Windows나 앱 설정이 어두운 테마이면 시작 화면과 탭 막대도 어둡게 바뀝니다. 박주임 오피스는 이음오피스 오픈소스를 활용해 만들었습니다.
+Windows에서 쓰는 탭 방식의 로컬 편집기입니다. 시작 화면에서 파일을 선택하거나 끌어 놓으면 확장자에 따라 한글, 워드, 스프레드시트, 슬라이드 또는 PDF 편집기를 엽니다. 한글·워드·스프레드시트·프레젠테이션·메모 문서는 시작 화면의 **새로 만들기**에서 한 번에 만들 수 있고, 최근 파일은 폴더 위치와 수정 시각을 함께 보여 줍니다. 화면은 [박주임디자인](https://github.com/kijung4290/parkjuimdesign)의 무광 점토(Clay) 스타일을 따릅니다. 왼쪽 메뉴와 새 문서 버튼은 살짝 솟은 점토 카드로, 파일을 끌어 놓는 곳은 눌러 판 면으로 구분하고 박주임 캐릭터가 시작 화면에서 맞아 줍니다. Windows나 앱 설정이 어두운 테마이면 시작 화면과 탭 막대가 따뜻한 밤 색으로 바뀝니다. 박주임 오피스는 이음오피스 오픈소스를 활용해 만들었습니다.
 
 ## Windows 설치와 실행
 
@@ -66,3 +66,4 @@ npm run build:windows
 - [rhwp](https://github.com/edwardkim/rhwp) · MIT. 이음오피스에 포함된 한글 렌더링과 편집 엔진.
 - [kordoc](https://github.com/chrisryugj/kordoc) · MIT. 로컬 문서 추출과 HWPX 양식 처리.
 - [electron-builder](https://github.com/electron-userland/electron-builder) · MIT. Windows 설치본 패키징과 자동 업데이트.
+- [Pretendard](https://github.com/orioncactus/pretendard) · SIL OFL 1.1. 시작 화면과 탭 막대 글꼴. 라이선스 전문은 `ui/Pretendard-OFL.txt`에 있습니다.
