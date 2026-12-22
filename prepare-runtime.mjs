@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { addBrandUi, brandEditorUi, brandExecutable, brandMain, productName } from './build/brand.mjs';
 import { patchSplitAi } from './build/split-ai.mjs';
+import { addTableBorders } from './build/table-border.mjs';
 import { patchTabMain } from './build/tabs.mjs';
 
 const project = fileURLToPath(new URL('.', import.meta.url));
@@ -50,6 +51,7 @@ export async function prepare(source, { output = runtime, version, repository } 
     await cp(join(project, 'offline-main.cjs'), join(extracted, 'offline-main.cjs'));
     await addBrandUi(extracted);
     await brandEditorUi(join(assembled, 'resources'));
+    await addTableBorders(join(assembled, 'resources'));
     if (repository) {
       await build({
         entryPoints: [join(project, 'build', 'updater.cjs')],
