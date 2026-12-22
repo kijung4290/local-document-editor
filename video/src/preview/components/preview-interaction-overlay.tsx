@@ -47,7 +47,8 @@ export function PreviewInteractionOverlay() {
 		commitTextEdit,
 	} = usePreviewInteraction({
 		onSnapLinesChange: setSnapLines,
-		isMaskMode: isMaskMode || isAreaMode,
+		// 따로 놓인 모자이크는 스티커처럼, 바깥을 누르면 다른 것을 고릅니다.
+		isMaskMode: isMaskMode || (isAreaMode && activeElement?.type !== "effect"),
 	});
 
 	const handlePointerDown = (event: React.PointerEvent) => {

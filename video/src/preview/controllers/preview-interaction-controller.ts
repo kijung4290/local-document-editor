@@ -21,13 +21,15 @@ import type { TCanvasSize } from "@/project/types";
 import type { ParamValues } from "@/params";
 import { buildTransformFromParams, type Transform } from "@/rendering";
 import { isVisualElement } from "@/timeline/element-utils";
+import { LAYER_EFFECT_ID } from "@/animation/effect-param-channel";
+import { type Area, buildAreaUpdates, getAreaEffects, moveArea } from "@/code-effects/area";
+import { type MediaTime, roundMediaTime } from "@/wasm";
 import type {
 	ElementRef,
 	SceneTracks,
 	TextElement,
 	TimelineElement,
 	TimelineTrack,
-	VisualElement,
 } from "@/timeline";
 
 const MIN_DRAG_DISTANCE = 0.5;
@@ -53,6 +55,8 @@ interface DragElementSnapshot {
 	readonly elementId: string;
 	readonly initialTransform: Transform;
 	readonly initialParams: ParamValues;
+	/** 자리가 있는 효과 조각이면, 끌기 시작한 때의 자리입니다. */
+	readonly layer?: { readonly element: TimelineElement; readonly area: Area; readonly localTime: MediaTime };
 }
 
 interface DraggingGesture extends CapturedPointerState {
@@ -206,23 +210,25 @@ function movedPastDragThreshold({
 
 function toDragElementSnapshots({
 	elementsWithTracks,
+	currentTime,
+	canvasSize,
 }: {
 	elementsWithTracks: Array<{ track: TimelineTrack; element: TimelineElement }>;
+	currentTime: number;
+	canvasSize: TCanvasSize;
 }): DragElementSnapshot[] {
-	const isVisualTrackedElement = (value: {
-		track: TimelineTrack;
-		element: TimelineElement;
-	}): value is { track: TimelineTrack; element: VisualElement } =>
-		isVisualElement(value.element);
-
-	return elementsWithTracks
-		.filter(isVisualTrackedElement)
-		.map(({ track, element }) => ({
-			trackId: track.id,
-			elementId: element.id,
-			initialTransform: buildTransformFromParams({ params: element.params }),
-			initialParams: element.params,
-		}));
+	return elementsWithTracks.flatMap(({ track, element }): DragElementSnapshot[] => {
+		const transform = buildTransformFromParams({ params: element.params });
+		const base = { trackId: track.id, elementId: element.id, initialParams: element.params };
+		if (element.type === "effect") {
+			const localTime = roundMediaTime({ time: Math.min(Math.max(0, currentTime - element.startTime), element.duration) });
+			const area = getAreaEffects(element, localTime)[0]?.area;
+			if (!area) return [];
+			const position = { x: ((area.areaX - 50) / 100) * canvasSize.width, y: ((area.areaY - 50) / 100) * canvasSize.height };
+			return [{ ...base, initialTransform: { ...transform, position }, layer: { element, area, localTime } }];
+		}
+		return isVisualElement(element) ? [{ ...base, initialTransform: transform }] : [];
+	});
 }
 
 export class PreviewInteractionController {
@@ -492,6 +498,8 @@ export class PreviewInteractionController {
 			elementsWithTracks: this.deps.timeline.getElementsWithTracks({
 				elements: dragSelection,
 			}),
+			currentTime: this.deps.scene.getCurrentTime(),
+			canvasSize: this.deps.scene.getCanvasSize(),
 		});
 
 		if (draggableElements.length === 0) {
@@ -567,11 +575,19 @@ export class PreviewInteractionController {
 		const deltaSnappedY =
 			snappedPosition.y - firstElement.initialTransform.position.y;
 
+		const canvas = this.deps.scene.getCanvasSize();
 		this.deps.timeline.previewElements(
-			drag.elements.map(({ trackId, elementId, initialTransform, initialParams }) => ({
+			drag.elements.map(({ trackId, elementId, initialTransform, initialParams, layer }) => ({
 				trackId,
 				elementId,
-				updates: {
+				updates: layer
+					? buildAreaUpdates({
+							element: layer.element,
+							effectId: LAYER_EFFECT_ID,
+							change: moveArea(layer.area, (deltaSnappedX / canvas.width) * 100, (deltaSnappedY / canvas.height) * 100),
+							localTime: layer.localTime,
+						})
+					: {
 					params: {
 						...initialParams,
 						"transform.positionX": initialTransform.position.x + deltaSnappedX,

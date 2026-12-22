@@ -9,9 +9,8 @@ import { useEditor } from "@/editor/use-editor";
 import { effectsRegistry, EFFECT_TARGET_ELEMENT_TYPES } from "@/effects";
 import { effectPreviewService } from "@/services/renderer/effect-preview";
 import { isVisualElement } from "@/timeline";
-import { buildEffectElement } from "@/timeline/element-utils";
-import { applyTransitionHere, applyTransitionToAllCuts } from "./apply";
-import { showClipEffects } from "./area";
+import { addEffectLayer, applyTransitionHere, applyTransitionToAllCuts } from "./apply";
+import { hasArea, showClipEffects } from "./area";
 import { NEW_EFFECT, NEW_TRANSITION } from "./guide";
 import type { CodeKind } from "./parse";
 import { type CodeEntry, editCode, useCodeStore } from "./store";
@@ -23,17 +22,14 @@ function useAddEffect() {
 	const editor = useEditor();
 	return (type: string) => {
 		const selected = editor.selection.getSelectedElements();
-		const target = selected.length === 1 ? editor.timeline.getElementsWithTracks({ elements: selected })[0] : undefined;
+		const target = !hasArea(type) && selected.length === 1 ? editor.timeline.getElementsWithTracks({ elements: selected })[0] : undefined;
 		if (target && isVisualElement(target.element)) {
 			editor.timeline.addClipEffect({ trackId: target.track.id, elementId: target.element.id, effectType: type });
 			showClipEffects(editor, target.track.id, target.element.id);
 			toast.success("고른 클립에 효과를 넣었습니다.");
 			return;
 		}
-		editor.timeline.insertElement({
-			placement: { mode: "auto", trackType: "effect" },
-			element: buildEffectElement({ effectType: type, startTime: editor.playback.getCurrentTime() }),
-		});
+		addEffectLayer(type, editor.playback.getCurrentTime());
 	};
 }
 
@@ -45,7 +41,7 @@ function Item({ entry, onAdd }: { entry: CodeEntry; onAdd: (type: string) => voi
 			<DraggableItem
 				name={parsed.name}
 				preview={<CodeThumb code={entry.code} parsed={parsed} />}
-				dragData={{ id: entry.type, name: parsed.name, type: "effect", effectType: entry.type, targetElementTypes: EFFECT_TARGET_ELEMENT_TYPES }}
+				dragData={{ id: entry.type, name: parsed.name, type: "effect", effectType: entry.type, targetElementTypes: hasArea(entry.type) ? [] : EFFECT_TARGET_ELEMENT_TYPES }}
 				onAddToTimeline={() => onAdd(entry.type)}
 				aspectRatio={16 / 9}
 				isRounded
@@ -120,7 +116,7 @@ export function EffectsView() {
 	const add = useAddEffect();
 	const engineEffects = effectsRegistry.getAll().filter((effect) => !effect.code);
 	return (
-		<CodePanel kind="effect" title="효과" note="클립 위에 끌어 놓으면 그 클립에만, 빈 곳에 놓으면 아래 화면 전체에 걸립니다." onAdd={add}>
+		<CodePanel kind="effect" title="효과" note="클립 위에 끌어 놓으면 그 클립에만, 빈 곳에 놓으면 아래 화면 전체에 걸립니다. 모자이크는 스티커처럼 따로 놓입니다." onAdd={add}>
 			{engineEffects.map((effect) => (
 				<DraggableItem
 					key={effect.type}

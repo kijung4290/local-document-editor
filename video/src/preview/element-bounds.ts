@@ -8,6 +8,8 @@ import {
 } from "@/animation";
 import { resolveTransformAtTime } from "@/rendering/animation-values";
 import { buildTransformFromParams } from "@/rendering";
+import { getAreaEffects } from "@/code-effects/area";
+import { roundMediaTime } from "@/wasm";
 
 export interface ElementBounds {
 	cx: number;
@@ -117,7 +119,14 @@ function getElementBounds({
 	mediaAsset?: MediaAsset | null;
 	localTime: number;
 }): ElementBounds | null {
-	if (element.type === "audio" || element.type === "effect") return null;
+	if (element.type === "audio") return null;
+	if (element.type === "effect") {
+		// 자리가 있는 효과(모자이크)만 화면에서 눌러 고르고 끌 수 있습니다.
+		const area = getAreaEffects(element, roundMediaTime({ time: localTime }))[0]?.area;
+		if (!area) return null;
+		const { width, height } = canvasSize;
+		return { cx: (width * area.areaX) / 100, cy: (height * area.areaY) / 100, width: (width * area.areaW) / 100, height: (height * area.areaH) / 100, rotation: 0 };
+	}
 	if ("hidden" in element && element.hidden) return null;
 
 	const { width: canvasWidth, height: canvasHeight } = canvasSize;

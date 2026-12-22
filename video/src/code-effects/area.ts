@@ -1,7 +1,7 @@
 import type { EditorCore } from "@/core";
 import { usePropertiesStore } from "@/components/editor/panels/properties/stores/properties-store";
 import { resolveAnimationPathValueAtTime, upsertPathKeyframe, hasKeyframesForPath } from "@/animation";
-import { buildEffectParamPath } from "@/animation/effect-param-channel";
+import { buildEffectParamPath, LAYER_EFFECT_ID } from "@/animation/effect-param-channel";
 import { effectsRegistry } from "@/effects/registry";
 import { coerceParamValue, getParamChannelLayout, type NumberParamDefinition, type ParamValues } from "@/params";
 import type { TimelineElement } from "@/timeline";
@@ -20,6 +20,9 @@ function areaParams(type: string): NumberParamDefinition[] | null {
 	return found.every((param) => param !== undefined) ? (found as NumberParamDefinition[]) : null;
 }
 
+/** 자리가 있는 효과는 클립에 걸지 않고, 스티커처럼 제 시간과 자리를 가진 조각으로 타임라인에 놓습니다. */
+export const hasArea = (type: string): boolean => areaParams(type) !== null;
+
 const readArea = (type: string, value: (param: NumberParamDefinition) => unknown): Area | null => {
 	const params = areaParams(type);
 	if (!params) return null;
@@ -28,13 +31,10 @@ const readArea = (type: string, value: (param: NumberParamDefinition) => unknown
 
 /** 지금 시각에 보이는 자리. 키프레임이 있으면 움직이는 값입니다. */
 export function getAreaEffects(element: TimelineElement, localTime: MediaTime): AreaEffect[] {
-	if (element.type === "effect") {
-		const area = readArea(element.effectType, (param) => element.params[param.key]);
-		return area ? [{ id: element.id, name: effectsRegistry.get(element.effectType).name, area }] : [];
-	}
 	// 글자는 효과를 거는 그림의 크기가 화면에 보이는 상자와 달라 숫자로만 바꿉니다.
-	if (element.type !== "video" && element.type !== "image" && element.type !== "sticker" && element.type !== "graphic") return [];
-	return (element.effects ?? []).flatMap((effect) => {
+	if (element.type !== "effect" && element.type !== "video" && element.type !== "image" && element.type !== "sticker" && element.type !== "graphic") return [];
+	const effects = element.type === "effect" ? [{ id: LAYER_EFFECT_ID, type: element.effectType, params: element.params, enabled: true }] : (element.effects ?? []);
+	return effects.flatMap((effect) => {
 		if (!effect.enabled) return [];
 		const area = readArea(effect.type, (param) =>
 			resolveAnimationPathValueAtTime({
@@ -59,7 +59,7 @@ export function buildAreaUpdates({ element, effectId, change, localTime }: { ele
 		const value = change[param.key as AreaKey];
 		if (value === undefined) continue;
 		const propertyPath = buildEffectParamPath({ effectId, paramKey: param.key });
-		if (element.type !== "effect" && hasKeyframesForPath({ animations, propertyPath })) {
+		if (hasKeyframesForPath({ animations, propertyPath })) {
 			animations = upsertPathKeyframe({
 				animations,
 				propertyPath,
@@ -72,7 +72,7 @@ export function buildAreaUpdates({ element, effectId, change, localTime }: { ele
 			fixed[param.key] = value;
 		}
 	}
-	if (element.type === "effect") return { params: { ...element.params, ...fixed } };
+	if (element.type === "effect") return { animations, params: { ...element.params, ...fixed } };
 	if (!("effects" in element)) return {};
 	return {
 		animations,

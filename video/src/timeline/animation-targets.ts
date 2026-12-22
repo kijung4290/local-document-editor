@@ -4,6 +4,7 @@ import type {
 	NumericSpec,
 } from "@/animation/types";
 import {
+	LAYER_EFFECT_ID,
 	parseEffectParamPath,
 } from "@/animation/effect-param-channel";
 import {
@@ -140,6 +141,14 @@ function buildEffectParamDescriptor({
 	effectId: string;
 	paramKey: string;
 }): AnimationPathDescriptor | null {
+	if (element.type === "effect") {
+		if (effectId !== LAYER_EFFECT_ID) return null;
+		registerDefaultEffects();
+		const layerParam = effectsRegistry.get(element.effectType).params.find((candidate) => candidate.key === paramKey);
+		return layerParam
+			? buildParamDescriptor({ param: layerParam, baseParams: element.params, setParams: (params) => ({ ...element, params }) })
+			: null;
+	}
 	if (!isVisualElement(element)) {
 		return null;
 	}

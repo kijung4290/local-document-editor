@@ -8,6 +8,8 @@ import { resolveAnimationPathValueAtTime } from "./resolve";
 
 export const EFFECT_PARAM_PATH_PREFIX = "effects.";
 export const EFFECT_PARAM_PATH_SUFFIX = ".params.";
+/** 타임라인에 따로 놓인 효과 조각이 제 설정값의 키프레임에 쓰는 이름. 조각을 복사하거나 잘라도 그대로 이어집니다. */
+export const LAYER_EFFECT_ID = "layer";
 
 export function buildEffectParamPath({
 	effectId,

@@ -53,6 +53,7 @@ export {
 export {
 	buildEffectParamPath,
 	isEffectParamPath,
+	LAYER_EFFECT_ID,
 	parseEffectParamPath,
 	removeEffectParamKeyframe,
 	resolveEffectParamsAtTime,

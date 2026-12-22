@@ -1,6 +1,6 @@
 import { mediaTimeToSeconds, roundMediaTime } from "@/wasm";
 import { getElementLocalTime } from "@/animation";
-import { resolveEffectParamsAtTime } from "@/animation/effect-param-channel";
+import { LAYER_EFFECT_ID, resolveEffectParamsAtTime } from "@/animation/effect-param-channel";
 import {
 	buildGaussianBlurPasses,
 	intensityToSigma,
@@ -557,11 +557,17 @@ function resolveEffectLayerNode({
 	}
 
 	const definition = effectsRegistry.get(node.params.effectType);
+	const effectParams = resolveEffectParamsAtTime({
+		effectId: LAYER_EFFECT_ID,
+		params: node.params.effectParams,
+		animations: node.params.animations,
+		localTime: time - node.params.timeOffset,
+	});
 	if (definition.code) {
 		return {
 			passes: [],
 			code: buildChain({
-				steps: [{ kind: "code", type: node.params.effectType, params: node.params.effectParams }],
+				steps: [{ kind: "code", type: node.params.effectType, params: effectParams }],
 				time: Math.max(0, time - node.params.timeOffset),
 				duration: node.params.duration,
 				width: context.renderer.width,
@@ -571,7 +577,7 @@ function resolveEffectLayerNode({
 	}
 	const passes = resolveEffectPasses({
 		definition,
-		effectParams: node.params.effectParams,
+		effectParams,
 		width: context.renderer.width,
 		height: context.renderer.height,
 	});

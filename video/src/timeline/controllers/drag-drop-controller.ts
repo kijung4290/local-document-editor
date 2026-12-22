@@ -1,4 +1,5 @@
-import { applyTransition } from "@/code-effects/apply";
+import { addEffectLayer, applyTransition } from "@/code-effects/apply";
+import { hasArea } from "@/code-effects/area";
 import { effectsRegistry } from "@/effects/registry";
 import { toast } from "sonner";
 import type { DragEvent } from "react";
@@ -486,6 +487,12 @@ export class DragDropController {
 			effectType: dragData.effectType,
 			startTime: target.xPosition,
 		});
+
+		// 모자이크는 여러 개가 겹칠 수 있어, 자리가 없으면 새 줄에 놓습니다.
+		if (hasArea(dragData.effectType)) {
+			addEffectLayer(dragData.effectType, target.xPosition);
+			return;
+		}
 
 		const existingEffectTrack = orderedTracks({
 			sceneTracks: this.config.getSceneTracks(),

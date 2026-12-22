@@ -4,6 +4,8 @@ import { effectsRegistry } from "@/effects/registry";
 import { buildDefaultParamValues } from "@/params/registry";
 import { type ClipTransition, findTrackInSceneTracks, isVisualElement, type TimelineElement } from "@/timeline";
 import { type MediaTime, roundMediaTime, TICKS_PER_SECOND } from "@/wasm";
+import { buildEffectElement } from "@/timeline/element-utils";
+import { hasArea } from "./area";
 import { areTouching } from "./transitions";
 
 type Update = { trackId: string; elementId: string; patch: Partial<TimelineElement> };
@@ -76,4 +78,13 @@ export function applyTransitionToAllCuts(type: string): void {
 	}
 	commit(updates);
 	toast.success(`컷 ${updates.length}곳에 전환을 넣었습니다.`);
+}
+
+/** 재생선 자리에 효과 조각을 놓습니다. 자리가 있는 효과는 영상이 끝난 뒤까지 길어지지 않게 합니다. */
+export function addEffectLayer(type: string, startTime: MediaTime): void {
+	const { timeline } = EditorCore.getInstance();
+	const element = buildEffectElement({ effectType: type, startTime });
+	const left = timeline.getTotalDuration() - startTime;
+	if (hasArea(type) && left > 0 && left < element.duration) element.duration = roundMediaTime({ time: left });
+	timeline.insertElement({ placement: { mode: "auto", trackType: "effect" }, element });
 }

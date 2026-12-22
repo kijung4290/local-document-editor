@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { ParamDefinition, ParamValue, ParamValues } from "@/params";
 import { resolveAnimationPathValueAtTime } from "@/animation";
-import { buildEffectParamPath } from "@/animation/effect-param-channel";
+import { buildEffectParamPath, LAYER_EFFECT_ID } from "@/animation/effect-param-channel";
 import { editCode, getCode } from "@/code-effects/store";
 import { useElementPlayhead } from "@/components/editor/panels/properties/hooks/use-element-playhead";
 import { useKeyframedParamProperty } from "@/components/editor/panels/properties/hooks/use-keyframed-param-property";
@@ -47,7 +47,7 @@ export function StandaloneEffectTab({
 	});
 
 	const effect: Effect = {
-		id: element.id,
+		id: LAYER_EFFECT_ID,
 		type: element.effectType,
 		params: element.params,
 		enabled: true,
@@ -66,6 +66,7 @@ export function StandaloneEffectTab({
 			</div>
 			<EffectSection
 				effect={effect}
+				clip={{ element: renderElement as EffectElement, trackId }}
 				renderParams={(renderElement as EffectElement).params}
 				previewParam={previewParam}
 				onCommit={commit}
@@ -243,7 +244,7 @@ function KeyframedEffectParam({
 	param,
 	baseValue,
 }: {
-	clip: { element: VisualElement; trackId: string };
+	clip: { element: VisualElement | EffectElement; trackId: string };
 	effect: Effect;
 	param: ParamDefinition;
 	baseValue: ParamValue;
@@ -261,7 +262,7 @@ function KeyframedEffectParam({
 		localTime,
 		isPlayheadWithinElementRange,
 		resolvedValue: value,
-		buildBaseUpdates: ({ value: next }) => ({
+		buildBaseUpdates: ({ value: next }) => element.type === "effect" ? { params: { ...element.params, [param.key]: next } } : ({
 			effects: (element.effects ?? []).map((item) => (item.id === effect.id ? { ...item, params: { ...item.params, [param.key]: next } } : item)),
 		}),
 	});
@@ -286,8 +287,8 @@ function EffectSection({
 	onRemove,
 }: {
 	effect: Effect;
-	/** 클립에 걸린 효과일 때만 있습니다. 시간에 따라 값을 바꿀 수 있습니다. */
-	clip?: { element: VisualElement; trackId: string };
+	/** 시간에 따라 값을 바꿀 수 있습니다. */
+	clip?: { element: VisualElement | EffectElement; trackId: string };
 	renderParams: ParamValues;
 	previewParam: (key: string) => (value: number | string | boolean) => void;
 	onCommit: () => void;
