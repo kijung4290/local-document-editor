@@ -4,8 +4,11 @@ import { fileURLToPath } from 'node:url';
 import { rcedit } from 'rcedit';
 import { replaceRequired } from './patch.mjs';
 import { patchTabRenderer } from './tabs.mjs';
+import { patchVideoRenderer } from './video.mjs';
 
-export const productName = '박주임 오피스';
+export const productName = '일잘랩오피스';
+// 이름을 바꾸기 전의 앱 이름. 기본 저장 폴더가 문서\<앱 이름>이라 예전 폴더를 찾을 때 씁니다.
+const formerName = '박주임 오피스';
 export const repository = 'kijung4290/local-document-editor';
 // 창이 처음 뜰 때의 배경색. ui/shell.css의 --park-canvas와 같아야 시작할 때 다른 색이 번쩍이지 않습니다.
 export const canvasColors = { light: '#eceef2', dark: '#1b1f27' };
@@ -14,12 +17,24 @@ const credit = `${productName}는 이음오피스 오픈소스를 활용해 만�
 const ui = fileURLToPath(new URL('../ui/', import.meta.url));
 export const appIcon = join(ui, 'park-icon.ico');
 
+// 예전 이름의 저장 폴더에 파일이 있으면 계속 그 폴더를 씁니다. 비어 있거나 없으면 새 이름을 씁니다.
+export function saveFolder(fs, path, documents, name, former) {
+  const previous = path.join(documents, former);
+  try {
+    if (fs.readdirSync(previous).length) return previous;
+  } catch {}
+  return path.join(documents, name);
+}
+
 export function brandMain(source) {
   const changes = [
     ['shellWindowTitle(tabManager.list(), index$1.productName(currentLang()))', `shellWindowTitle(tabManager.list(), ${JSON.stringify(productName)})`],
     ['title: index$1.productName(currentLang()),', `title: ${JSON.stringify(productName)},`],
-    ['titleBarOverlay: tabStripOverlay(require$$1.nativeTheme.shouldUseDarkColors, currentUiScale),', 'frame: false,'],
-    ['shellWindow.setTitleBarOverlay(tabStripOverlay(require$$1.nativeTheme.shouldUseDarkColors, currentUiScale));', ''],
+    // 창 버튼은 Windows가 그리는 기본 버튼을 쓰고, 바탕색만 탭 막대에 맞춥니다. 1px은 탭 막대 아래 경계선 자리입니다.
+    ['return dark ? { color: "#2a2a2a", symbolColor: "#e4e4e4", height } : { color: "#ebebeb", symbolColor: "#454746", height };',
+      `return dark ? { color: ${JSON.stringify(canvasColors.dark)}, symbolColor: "#f2f4f8", height: height - 1 } : { color: ${JSON.stringify(canvasColors.light)}, symbolColor: "#191f28", height: height - 1 };`],
+    ['...documents2 ? [path$1.join(documents2, index$1.PRODUCT_NAME)] : [],',
+      `...documents2 ? [(${saveFolder.toString()})(node_fs, path$1, documents2, index$1.PRODUCT_NAME, ${JSON.stringify(formerName)})] : [],`],
     ['const GITHUB_REPO_SLUG = index$1.PRODUCT_REPO_SLUG;', `const GITHUB_REPO_SLUG = ${JSON.stringify(repository)};`],
     ['const AI_DEFAULT_USER_AGENT = index$1.PRODUCT_NAME;', 'const AI_DEFAULT_USER_AGENT = "ParkOffice";'],
     ['const SHELL_BACKGROUND_LIGHT = "#ffffff";', `const SHELL_BACKGROUND_LIGHT = ${JSON.stringify(canvasColors.light)};`],
@@ -88,7 +103,7 @@ export async function addBrandUi(archiveRoot) {
   const shellScripts = [...html.matchAll(/<script type="module"[^>]*src="\.\/assets\/([^"]+\.js)"/g)];
   if (shellScripts.length !== 1) throw new Error('기반 탭 화면을 확인하지 못했습니다.');
   const shellScript = join(assets, shellScripts[0][1]);
-  await writeFile(shellScript, patchTabRenderer(await readFile(shellScript, 'utf8')));
+  await writeFile(shellScript, patchVideoRenderer(patchTabRenderer(await readFile(shellScript, 'utf8'))));
   const renamed = replaceRequired(html, '<title>IeumOffice</title>', `<title>${productName}</title>`);
   const branded = replaceRequired(renamed, '</head>', '  <link rel="stylesheet" href="./park-shell.css">\n    <script defer src="./park-shell.js"></script>\n  </head>');
   const preload = await readFile(join(ui, 'preload.cjs'), 'utf8');
@@ -97,7 +112,8 @@ export async function addBrandUi(archiveRoot) {
     cp(join(ui, 'shell.css'), join(renderer, 'park-shell.css')),
     cp(join(ui, 'shell.js'), join(renderer, 'park-shell.js')),
     cp(join(ui, 'park-icon.png'), join(renderer, 'park-icon.png')),
-    cp(join(ui, 'park-character.svg'), join(renderer, 'park-character.svg')),
+    cp(join(ui, 'clay-document.svg'), join(renderer, 'clay-document.svg')),
+    ...['clay-folder.svg', 'video-icon.svg', 'video-icon.png', 'video-icon@2x.png'].map((name) => cp(join(ui, name), join(renderer, name))),
     cp(join(ui, 'PretendardVariable.woff2'), join(renderer, 'PretendardVariable.woff2')),
     cp(join(ui, 'Pretendard-OFL.txt'), join(renderer, 'Pretendard-OFL.txt')),
     cp(join(ui, 'park-lockup.png'), join(assets, 'park-lockup.png')),

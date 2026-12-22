@@ -1,0 +1,272 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "Pretendard";
+  src: url("./PretendardVariable.woff2") format("woff2");
+  font-weight: 45 920;
+  font-display: swap;
+}
+
+/* Custom variant for dark mode */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Plugins */
+@plugin "@tailwindcss/typography";
+@plugin "tailwindcss-animate";
+
+/* 색과 질감은 박주임디자인(Clay Kit)을 따릅니다. */
+:root {
+  --background: #eceef2;
+  --foreground: #191f28;
+  --card: #f8f9fb;
+  --card-foreground: #191f28;
+  --popover: #f8f9fb;
+  --popover-hover: #e5e8ee;
+  --popover-foreground: #191f28;
+  --primary: #2f78ea;
+  --primary-foreground: #ffffff;
+  --secondary: #dce9fe;
+  --secondary-border: #c5dafb;
+  --secondary-foreground: #2266cc;
+  --muted: #dde1e8;
+  --muted-foreground: #4e5968;
+  --accent: #e5e8ee;
+  --accent-foreground: #191f28;
+  --destructive: #c63b47;
+  --destructive-foreground: #ffffff;
+  --constructive: #13865a;
+  --constructive-foreground: #ffffff;
+  --caution: #a66300;
+  --caution-foreground: #ffffff;
+  --border: #dde1e8;
+  --input: #e5e8ee;
+  --ring: #2f78ea;
+  --park-drop: rgba(25, 35, 52, .13);
+  --park-light: rgba(255, 255, 255, .82);
+  --park-shade: rgba(140, 152, 172, .26);
+  --chart-1: hsl(220 70% 50%);
+  --chart-2: hsl(160 60% 45%);
+  --chart-3: hsl(30 80% 55%);
+  --chart-4: hsl(280 65% 60%);
+  --chart-5: hsl(340 75% 55%);
+}
+
+.dark {
+  --background: #1b1f27;
+  --foreground: #f2f4f8;
+  --card: #262b36;
+  --card-foreground: #f2f4f8;
+  --popover: #262b36;
+  --popover-hover: #323846;
+  --popover-foreground: #f2f4f8;
+  --primary: #4b8bf4;
+  --primary-foreground: #ffffff;
+  --secondary: #243754;
+  --secondary-border: #2f4a72;
+  --secondary-foreground: #84b6ff;
+  --muted: #323846;
+  --muted-foreground: #b4bdcb;
+  --accent: #323846;
+  --accent-foreground: #f2f4f8;
+  --destructive: #e0606c;
+  --constructive: #5fd7a0;
+  --caution: #eab338;
+  --caution-foreground: #191f28;
+  --border: #323846;
+  --input: #1f242e;
+  --ring: #84b6ff;
+  --park-drop: rgba(5, 8, 14, .48);
+  --park-light: rgba(255, 224, 185, .14);
+  --park-shade: rgba(8, 10, 16, .52);
+}
+
+.panel {
+  --background: var(--card);
+  border-color: transparent;
+  border-radius: 16px 18px 15px 17px;
+  box-shadow: 3px 5px 14px var(--park-drop), inset 2px 2px 4px var(--park-light), inset -2px -2px 5px var(--park-shade);
+}
+
+/* 눌러서 쓰는 단추는 살짝 솟은 점토 조각 */
+button:is(.bg-foreground, .bg-secondary, .bg-destructive, .border-border) {
+  border-color: transparent;
+  box-shadow: 2px 3px 7px var(--park-drop), inset 1.5px 2px 4px var(--park-light), inset -2px -2px 4px var(--park-shade);
+}
+button:is(.bg-foreground, .bg-primary, .bg-destructive) {
+  box-shadow: 2px 3px 7px var(--park-drop), inset 1px 1.5px 2px rgba(255, 255, 255, .28), inset -1px -2px 3px rgba(20, 45, 110, .22);
+}
+button.bg-foreground {
+  background: var(--primary);
+  color: #ffffff;
+}
+button.bg-foreground:hover {
+  background: color-mix(in srgb, var(--primary) 88%, #000000);
+}
+
+@layer base {
+  /*
+    The default border color has changed to `currentcolor` in Tailwind CSS v4,
+    so we've added these compatibility styles to make sure everything still
+    looks the same as it did with Tailwind CSS v3.
+
+    If we ever want to remove these styles, we need to add an explicit border
+    color utility to any element that depends on these defaults.
+  */
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+  /* Other default base styles */
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+    /* Prevent back/forward swipe */
+    overscroll-behavior-x: contain;
+  }
+  ::selection {
+    @apply bg-primary/35 selection:text-primary-foreground;
+  }
+}
+
+@theme inline {
+  /* Responsive breakpoints */
+  --breakpoint-xs: 30rem;
+
+  /* Typography */
+  --font-sans: "Pretendard", "Malgun Gothic", sans-serif;
+  --font-mono: Consolas, "D2Coding", "Malgun Gothic", monospace;
+
+  /* Font sizes */
+  --text-xs: 0.72rem;
+  --text-sm: 0.79rem;
+  --text-base: 0.92rem;
+  --text-base--line-height: calc(1.5 / 0.95);
+  --text-xs--line-height: calc(1 / 0.8);
+
+  /* Border radius */
+  --radius-lg: 0.82rem;
+  --radius-md: 0.65rem;
+  --radius-sm: 0.35rem;
+
+  /* Palette mapped to root design tokens */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+
+  --color-popover: var(--popover);
+  --color-popover-hover: var(--popover-hover);
+  --color-popover-foreground: var(--popover-foreground);
+
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-border: var(--secondary-border);
+  --color-secondary-foreground: var(--secondary-foreground);
+
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+
+  --color-constructive: var(--constructive);
+  --color-constructive-foreground: var(--constructive-foreground);
+
+  --color-caution: var(--caution);
+  --color-caution-foreground: var(--caution-foreground);
+
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  /* Chart colors */
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  /* Sidebar */
+
+  /* Animations */
+  --animate-accordion-down: accordion-down 0.2s ease-out;
+  --animate-accordion-up: accordion-up 0.2s ease-out;
+
+  @keyframes accordion-down {
+    from {
+      height: 0;
+    }
+    to {
+      height: var(--radix-accordion-content-height);
+    }
+  }
+
+  @keyframes accordion-up {
+    from {
+      height: var(--radix-accordion-content-height);
+    }
+    to {
+      height: 0;
+    }
+  }
+}
+
+@utility scrollbar-hidden {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@utility scrollbar-x-hidden {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+  &::-webkit-scrollbar:horizontal {
+    display: none;
+  }
+}
+
+@utility scrollbar-y-hidden {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+  &::-webkit-scrollbar:vertical {
+    display: none;
+  }
+}
+
+@utility scrollbar-thin {
+  &::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+  }
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  &::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: 4px;
+  }
+  &::-webkit-scrollbar-thumb:hover {
+    background: var(--muted-foreground);
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}

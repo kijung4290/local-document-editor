@@ -3,11 +3,11 @@
   "version": "1.2.4",
   "private": true,
   "type": "module",
-  "description": "파일 형식에 맞는 편집기를 연결하는 Windows용 박주임 오피스",
+  "description": "파일 형식에 맞는 편집기를 연결하는 Windows용 일잘랩오피스",
   "author": "kijung4290",
   "license": "Apache-2.0",
   "scripts": {
-    "test": "node --test",
+    "test": "node --test \"test/*.test.mjs\"",
     "prepare:runtime": "node prepare-runtime.mjs",
     "build:windows": "node build/setup.mjs",
     "start": "node launch.mjs",

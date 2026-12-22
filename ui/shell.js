@@ -1,7 +1,6 @@
 const home = window.aiOffice;
 const tabs = window.aiOfficeTabs;
-const controls = window.parkOffice;
-const productName = '박주임 오피스';
+const productName = '일잘랩오피스';
 
 const kinds = {
   hwp: ['한글', 'hwp'], hwpx: ['한글', 'hwp'],
@@ -20,7 +19,10 @@ const creators = [
   ['newSheet', '스프레드시트', 'X', 'sheet'],
   ['newSlide', '프레젠테이션', 'P', 'slides'],
   ['newMarkdown', '메모(마크다운)', 'M', 'text'],
+  ['openVideo', '영상 편집', '▶', 'video'],
 ];
+
+const creatorOf = (method) => home?.[method] ?? window.parkOffice?.[method];
 
 const svg = (paths, size = 18) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${paths}</svg>`;
 const icons = {
@@ -49,10 +51,10 @@ launcher.innerHTML = `
         <p class="park-date"></p>
         <h1 id="park-title">어떤 파일을 열까요?</h1>
       </div>
-      <img class="park-mascot" src="./park-character.svg" alt="" draggable="false">
+      <img class="park-head-icon" src="./clay-document.svg" alt="" draggable="false">
     </header>
     <button class="park-drop" data-action="browse" type="button" aria-label="파일 열기" aria-describedby="park-drop-help">
-      <span class="park-drop-glyph" aria-hidden="true">${svg(icons.folder, 26)}</span>
+      <span class="park-drop-glyph" aria-hidden="true"><img src="./clay-folder.svg" alt="" draggable="false"></span>
       <span class="park-drop-copy">
         <strong>파일 열기</strong>
         <span id="park-drop-help">파일을 이곳에 끌어다 놓아도 됩니다. 한글·워드·엑셀·파워포인트·PDF·마크다운</span>
@@ -76,7 +78,7 @@ launcher.innerHTML = `
 
 const createGrid = launcher.querySelector('.park-create-grid');
 for (const [method, label, glyph, kind] of creators) {
-  if (typeof home?.[method] !== 'function') continue;
+  if (typeof creatorOf(method) !== 'function') continue;
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'park-create-item';
@@ -96,26 +98,6 @@ moreTypes.className = 'park-create-item park-create-more';
 moreTypes.dataset.action = 'new';
 moreTypes.innerHTML = `<span class="park-type more" aria-hidden="true">${svg(icons.plus, 16)}</span><span>다른 형식</span>`;
 createGrid.append(moreTypes);
-
-const caption = document.createElement('div');
-caption.className = 'park-caption';
-caption.setAttribute('role', 'group');
-caption.setAttribute('aria-label', '창 제어');
-const captionGlyphs = {
-  close: '<path d="M8.5 8.5l7 7M15.5 8.5l-7 7"/>',
-  minimize: '<path d="M7.5 12h9"/>',
-  maximize: '<path d="M12 7.5v9M7.5 12h9"/>',
-};
-for (const [action, label] of [['close', '창 닫기'], ['minimize', '창 최소화'], ['maximize', '창 최대화 또는 복원']]) {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = `park-light park-${action}`;
-  button.title = label;
-  button.setAttribute('aria-label', label);
-  button.innerHTML = svg(captionGlyphs[action], 10);
-  button.addEventListener('click', () => { void controls.windowAction(action); });
-  caption.append(button);
-}
 
 const back = document.createElement('button');
 back.type = 'button';
@@ -256,7 +238,7 @@ async function create(method) {
   creating = true;
   status.textContent = '';
   try {
-    await home[method]();
+    await creatorOf(method)();
   } catch {
     status.textContent = '새 문서를 만들지 못했습니다.';
   } finally {
@@ -299,10 +281,8 @@ function mount() {
   const body = document.querySelector('.app-frame-content');
   const bar = document.querySelector('.tab-bar');
   if (body && launcher.parentElement !== body) body.append(launcher);
-  if (bar && caption.parentElement !== bar) {
-    bar.prepend(caption);
-    bar.append(back);
-  }
+  // Windows 창 버튼 자리를 비워 두는 요소보다 앞에 둡니다.
+  if (bar && back.parentElement !== bar) bar.insertBefore(back, bar.querySelector('.tab-bar-caption-spacer'));
   const label = bar?.querySelector('.tab-home .tab-title');
   if (label && label.textContent !== productName) label.textContent = productName;
   if (label) label.closest('.tab-home').title = productName;
@@ -312,7 +292,7 @@ function mount() {
   paint();
 }
 
-if (home && tabs && controls) {
+if (home && tabs) {
   launcher.hidden = true;
   document.documentElement.classList.add('park-shell');
   new MutationObserver((records) => {

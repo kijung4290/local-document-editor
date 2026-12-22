@@ -32,6 +32,7 @@
   --park-word: #4255c9; --park-word-bg: #e3e7fd;
   --park-sheet: #13865a; --park-sheet-bg: #d7f5e7;
   --park-slides: #a66300; --park-slides-bg: #fef1d1;
+  --park-video: #6b3fc4; --park-video-bg: #ece4fb;
   --park-pdf: #c63b47; --park-pdf-bg: #fde2e4;
   --park-text: #4e5968; --park-text-bg: #e5e8ee;
   --park-font: 'Pretendard', 'Segoe UI', 'Malgun Gothic', sans-serif;
@@ -61,6 +62,7 @@
     --park-word: #a9b6ff; --park-word-bg: #2a3058;
     --park-sheet: #5fd7a0; --park-sheet-bg: #1e3a2f;
     --park-slides: #eab338; --park-slides-bg: #413720;
+    --park-video: #c3a6ff; --park-video-bg: #382c55;
     --park-pdf: #f08a94; --park-pdf-bg: #44262b;
     --park-text: #b4bdcb; --park-text-bg: #2e3441;
   }
@@ -89,6 +91,7 @@
   --park-word: #a9b6ff; --park-word-bg: #2a3058;
   --park-sheet: #5fd7a0; --park-sheet-bg: #1e3a2f;
   --park-slides: #eab338; --park-slides-bg: #413720;
+  --park-video: #c3a6ff; --park-video-bg: #382c55;
   --park-pdf: #f08a94; --park-pdf-bg: #44262b;
   --park-text: #b4bdcb; --park-text-bg: #2e3441;
 }
@@ -115,8 +118,8 @@ body { background: var(--park-canvas); }
   border-bottom: 1px solid var(--park-border);
   font-family: var(--park-font);
 }
-.park-shell .tab-bar-drag-spacer, .park-shell .tab-bar-caption-spacer { display: none; }
-.park-shell #root .tab-strip { align-items: center; gap: 4px; padding-left: 4px; }
+.park-shell .tab-bar-drag-spacer { display: none; }
+.park-shell #root .tab-strip { align-items: center; gap: 4px; padding-left: 10px; }
 .park-shell #root .tab-item {
   align-self: center;
   margin: 0;
@@ -139,33 +142,6 @@ body { background: var(--park-canvas); }
 .park-shell #root .tab-close { border-radius: 7px; }
 .park-shell #root .tab-close:hover { background: color-mix(in srgb, var(--park-ink) 12%, transparent); }
 
-/* 창 제어 버튼. 작은 점토 구슬처럼 위쪽에 빛, 아래쪽에 그늘을 둡니다. */
-.park-caption {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 10px 0 13px;
-  flex: 0 0 auto;
-  -webkit-app-region: no-drag;
-}
-.park-light {
-  box-sizing: border-box;
-  display: grid;
-  place-items: center;
-  width: 13px;
-  height: 13px;
-  padding: 0;
-  border-radius: 50%;
-  border: 0;
-  box-shadow: 1px 1.5px 2.5px var(--park-drop-shadow), inset 1px 1.5px 2px #ffffff8c, inset -1px -1.5px 2px #00000033;
-  cursor: pointer;
-  color: transparent;
-}
-.park-light svg { width: 8px; height: 8px; stroke-width: 3; }
-.park-close { background: #ee5864; }
-.park-minimize { background: #f5b82e; }
-.park-maximize { background: #22b573; }
-.park-caption:hover .park-light, .park-light:focus-visible { color: #00000080; }
 .park-back {
   flex: 0 0 auto;
   align-self: center;
@@ -202,9 +178,9 @@ body { background: var(--park-canvas); }
   overflow: hidden;
 }
 #park-launcher[hidden], #park-launcher [hidden], .park-back[hidden] { display: none; }
-#park-launcher *, .park-caption *, .park-back { box-sizing: border-box; }
+#park-launcher *, .park-back { box-sizing: border-box; }
 #park-launcher button, #park-launcher kbd { font-family: inherit; }
-#park-launcher button:focus-visible, .park-light:focus-visible, .park-back:focus-visible,
+#park-launcher button:focus-visible, .park-back:focus-visible,
 #park-launcher h2:focus-visible {
   outline: 2px solid var(--park-accent);
   outline-offset: 2px;
@@ -258,7 +234,7 @@ body { background: var(--park-canvas); }
 }
 .park-workspace > * { max-width: 760px; margin-left: auto; margin-right: auto; }
 
-/* 인사 배너. 박주임 캐릭터가 오른쪽에서 맞아 줍니다. */
+/* 인사 배너 */
 .park-workspace-head {
   position: relative;
   display: flex;
@@ -273,13 +249,10 @@ body { background: var(--park-canvas); }
   overflow: hidden;
 }
 .park-greeting { flex: 1 1 auto; min-width: 0; }
-.park-mascot {
+.park-head-icon {
   flex: 0 0 auto;
-  align-self: flex-end;
-  width: 96px;
-  height: auto;
-  margin: -6px -4px -18px 0;
-  filter: drop-shadow(4px 7px 5px var(--park-drop-shadow));
+  width: 76px;
+  height: 76px;
 }
 .park-date { margin: 0 0 4px; color: var(--park-accent-text); font-size: 12px; font-weight: 700; }
 .park-workspace-head h1 { margin: 0; font-size: clamp(22px, 2.8vw, 30px); font-weight: 800; line-height: 1.25; letter-spacing: -.045em; }
@@ -315,6 +288,7 @@ body { background: var(--park-canvas); }
   color: var(--park-accent-text);
   box-shadow: var(--park-lift);
 }
+.park-drop-glyph img { width: 38px; height: 38px; }
 .park-drop-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .park-drop-copy strong { font-size: 16px; font-weight: 800; }
 .park-drop-copy span { color: var(--park-muted); font-size: 12.5px; }
@@ -333,7 +307,7 @@ body { background: var(--park-canvas); }
 
 .park-create { margin-top: 26px; }
 .park-create h2 { margin-bottom: 12px; }
-.park-create-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.park-create-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .park-create-item {
   display: flex;
   align-items: center;
@@ -438,6 +412,7 @@ body { background: var(--park-canvas); }
 :is(.park-file-icon, .park-type).word { background: var(--park-word-bg); color: var(--park-word); }
 :is(.park-file-icon, .park-type).sheet { background: var(--park-sheet-bg); color: var(--park-sheet); }
 :is(.park-file-icon, .park-type).slides { background: var(--park-slides-bg); color: var(--park-slides); }
+.park-type.video { background: var(--park-video-bg); color: var(--park-video); }
 :is(.park-file-icon, .park-type).pdf { background: var(--park-pdf-bg); color: var(--park-pdf); }
 .park-type.more { background: transparent; }
 
@@ -449,7 +424,7 @@ body { background: var(--park-canvas); }
   .park-brand strong { font-size: 12px; }
   .park-workspace { padding: 16px 14px 22px; }
   .park-workspace-head { min-height: 92px; padding: 14px 16px; }
-  .park-mascot { width: 68px; margin-bottom: -14px; }
+  .park-head-icon { width: 56px; height: 56px; }
   .park-drop { gap: 10px; padding: 12px; }
   .park-create-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .park-drop kbd, .park-file-meta { display: none; }

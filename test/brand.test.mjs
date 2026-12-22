@@ -1,13 +1,18 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import fs from 'node:fs';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
-import { brandMain, canvasColors } from '../build/brand.mjs';
+import { brandMain, canvasColors, saveFolder } from '../build/brand.mjs';
 
 const upstream = [
   'function title() { return shellWindowTitle(tabManager.list(), index$1.productName(currentLang())); }',
   'function windowOptions() { return { title: index$1.productName(currentLang()), titleBarOverlay: tabStripOverlay(require$$1.nativeTheme.shouldUseDarkColors, currentUiScale), }; }',
+  'function tabStripOverlay(dark, height) { return dark ? { color: "#2a2a2a", symbolColor: "#e4e4e4", height } : { color: "#ebebeb", symbolColor: "#454746", height }; }',
   'function refresh() { shellWindow.setTitleBarOverlay(tabStripOverlay(require$$1.nativeTheme.shouldUseDarkColors, currentUiScale)); }',
+  'function saveDirs(documents2) { return [...documents2 ? [path$1.join(documents2, index$1.PRODUCT_NAME)] : [],]; }',
   'const GITHUB_REPO_SLUG = index$1.PRODUCT_REPO_SLUG;',
   'const AI_DEFAULT_USER_AGENT = index$1.PRODUCT_NAME;',
   'const SHELL_BACKGROUND_LIGHT = "#ffffff";',
@@ -34,4 +39,31 @@ test('창이 처음 뜰 때의 배경색은 두 테마 모두 시작 화면 바�
   const css = await readFile(new URL('../ui/shell.css', import.meta.url), 'utf8');
   const canvases = [...css.matchAll(/--park-canvas:\s*(#[0-9a-f]{6})/gi)].map((match) => match[1].toLowerCase());
   assert.deepEqual([...new Set(canvases)], [canvasColors.light, canvasColors.dark]);
+
+  const editor = await readFile(new URL('../ui/editor.css', import.meta.url), 'utf8');
+  assert.deepEqual([...editor.matchAll(/--park-canvas:\s*(#[0-9a-f]{6})/gi)].map((match) => match[1]), [canvasColors.light, canvasColors.dark]);
+});
+
+test('Windows 기본 창 버튼을 쓰고 바탕색을 탭 막대와 맞춘다', () => {
+  const main = brandMain(upstream);
+  assert.match(main, /titleBarOverlay: tabStripOverlay\(/);
+  assert.match(main, /setTitleBarOverlay\(tabStripOverlay\(/);
+  assert.doesNotMatch(main, /frame: false/);
+  const context = { require$$1: { app: { getVersion: () => '1.2.4' } }, setAiUserAgent: () => {} };
+  vm.runInNewContext(`${main}\nthis.overlays = [tabStripOverlay(false, 40), tabStripOverlay(true, 40)];`, context);
+  assert.deepEqual([...context.overlays].map((item) => item.color), [canvasColors.light, canvasColors.dark]);
+});
+
+test('예전 이름의 저장 폴더에 파일이 있을 때만 그 폴더를 계속 쓴다', async () => {
+  const documents = await mkdtemp(path.join(tmpdir(), 'save-folder-'));
+  try {
+    const pick = () => path.basename(saveFolder(fs, path, documents, '새 이름', '예전 이름'));
+    assert.equal(pick(), '새 이름');
+    await mkdir(path.join(documents, '예전 이름'));
+    assert.equal(pick(), '새 이름');
+    await writeFile(path.join(documents, '예전 이름', '문서.hwp'), '');
+    assert.equal(pick(), '예전 이름');
+  } finally {
+    await rm(documents, { recursive: true, force: true });
+  }
 });

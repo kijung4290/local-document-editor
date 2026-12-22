@@ -51,7 +51,7 @@ net.Socket.prototype.connect = function connectLocally(...args) {
   if ((typeof pipe === 'string' && /^\\\\[.?]\\pipe\\/i.test(pipe)) || permitAiSocket(first)) {
     return socketConnect.apply(this, args);
   }
-  const error = new Error('박주임 오피스의 문서 편집기에서는 이 네트워크 연결을 사용할 수 없습니다.');
+  const error = new Error('일잘랩오피스의 문서 편집기에서는 이 네트워크 연결을 사용할 수 없습니다.');
   error.code = 'ENETUNREACH';
   process.nextTick(() => this.destroy(error));
   return this;
@@ -60,7 +60,7 @@ net.Socket.prototype.connect = function connectLocally(...args) {
 const openExternal = shell.openExternal.bind(shell);
 shell.openExternal = async (address) => {
   if (address === 'https://github.com/kijung4290/local-document-editor' || permittedAiBrowser(address)) return openExternal(address);
-  throw new Error('박주임 오피스에서 열 수 없는 외부 주소입니다.');
+  throw new Error('일잘랩오피스에서 열 수 없는 외부 주소입니다.');
 };
 
 // 설정, 로그인 및 모델을 관리하는 호출은 원본의 입력 검사를 그대로 사용합니다.
@@ -80,7 +80,7 @@ const registerHandler = ipcMain.handle.bind(ipcMain);
 ipcMain.handle = (channel, handler) => registerHandler(channel,
   wrapAiHandler(channel, handler) ?? (
     disabledChannel.test(channel) && !allowedChannels.has(channel)
-      ? () => { throw new Error('박주임 오피스에서는 이 외부 연동을 사용할 수 없습니다.'); }
+      ? () => { throw new Error('일잘랩오피스에서는 이 외부 연동을 사용할 수 없습니다.'); }
       : handler
   ),
 );

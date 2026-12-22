@@ -1,60 +1,200 @@
-/* 파일 편집 영역의 글자·셀·슬라이드 고유 서식은 편집 엔진이 그대로 그립니다.
-   밝은 테마에서만 시작 화면과 같은 색을 입히고, 어두운 테마는 편집기의 기본 색을 그대로 씁니다. */
-@media (prefers-color-scheme: light) {
-  /* :where()로 감싸 기존 규칙과 같은 우선순위를 유지합니다. */
-  :where(:root:not([data-theme='dark']):not([data-theme-effective='dark'])) {
-    --park-editor-ink: #191f28;
-    --park-editor-accent: #2266cc;
-    --park-editor-tint: #dce9fe;
-    --park-editor-border: #dde1e8;
-    --park-editor-paper: #fff;
-    --park-editor-surface: #f3f4f7;
-
-    :where(.ribbon, .ribbon-root, .toolbar, .menu-bar, .menubar, .toolbar-container, .editor-toolbar, #toolbar, #menu-bar, #icon-toolbar) {
-      --ribbon-bg: var(--park-editor-paper);
-      --ribbon-text: var(--park-editor-ink);
-      --ribbon-border: var(--park-editor-border);
-      --ribbon-accent: var(--park-editor-accent);
-      --ribbon-hover: var(--park-editor-tint);
-      --ribbon-active: var(--park-editor-tint);
-      --surface: var(--park-editor-surface);
-      --text: var(--park-editor-ink);
-      --border: var(--park-editor-border);
-      --accent: var(--park-editor-accent);
-      background: var(--park-editor-paper) !important;
-      color: var(--park-editor-ink) !important;
-      border-color: var(--park-editor-border) !important;
-    }
-
-    :is(.ribbon-tabs, .ribbon-band, .ribbon-body, .toolbar-top, .toolbar-secondary, .ribbon-group, .toolbar-section) {
-      background-color: var(--park-editor-paper) !important;
-      border-color: var(--park-editor-border) !important;
-      color: var(--park-editor-ink) !important;
-    }
-
-    :is(.ribbon, .toolbar, .menu-bar, .menubar, .editor-toolbar, #toolbar, #menu-bar, #icon-toolbar) :is(button, [role='tab']) {
-      border-radius: 8px 9px 7px 9px;
-    }
-    :is(.ribbon, .toolbar, .menu-bar, .menubar, .editor-toolbar, #toolbar, #menu-bar, #icon-toolbar) button:not(:disabled):hover,
-    :is(.ribbon-tab, .toolbar-button)[aria-selected='true'],
-    :is(.ribbon-tab, .toolbar-button)[aria-pressed='true'],
-    .ribbon-tab.active {
-      background-color: var(--park-editor-tint) !important;
-      color: var(--park-editor-accent) !important;
-    }
-
-    :is(.toolbar, .ribbon, .editor-toolbar) :is(button, select, input):focus-visible {
-      outline: 2px solid var(--park-editor-accent);
-      outline-offset: -2px;
-    }
-
-    :is(.sheet-tabs, .sheet-tab-bar, .status-bar, .statusbar, #status-bar, .slide-thumbnail-pane, .thumbnail-sidebar, #h-ruler, #v-ruler) {
-      background-color: var(--park-editor-surface) !important;
-      border-color: var(--park-editor-border) !important;
-      color: var(--park-editor-ink) !important;
-    }
-
-    /* 한글의 종이와 눈금은 두고, 쪽 바깥 작업 영역에 시작 화면과 같은 색을 씁니다. */
-    #scroll { background-color: #eceef2 !important; }
+/* 편집기의 메뉴·탭·도구 막대에 박주임디자인(Clay Kit)의 점토 질감을 입힙니다.
+   글자·셀·슬라이드 서식은 편집 엔진이 그대로 그리고, 단추 자리와 줄 높이도 바꾸지 않습니다.
+   이 파일은 사용자 스타일로 들어가므로 편집기 규칙보다 앞서려면 !important가 필요합니다. */
+:root {
+  --park-canvas: #eceef2;
+  --park-paper: #f8f9fb;
+  --park-sunken: #e5e8ee;
+  --park-line: #dde1e8;
+  --park-ink: #191f28;
+  --park-muted: #4e5968;
+  --park-drop: rgba(25, 35, 52, .13);
+  --park-light: rgba(255, 255, 255, .82);
+  --park-shade: rgba(140, 152, 172, .26);
+  --park-blue: #2266cc; --park-blue-soft: #dce9fe;
+  --park-indigo: #4255c9; --park-indigo-soft: #e3e7fd;
+  --park-green: #13865a; --park-green-soft: #d7f5e7;
+  --park-amber: #a66300; --park-amber-soft: #fef1d1;
+  --park-red: #c63b47; --park-red-soft: #fde2e4;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light'], [data-theme-effective='light']) {
+    --park-canvas: #1b1f27;
+    --park-paper: #262b36;
+    --park-sunken: #1f242e;
+    --park-line: #323846;
+    --park-ink: #f2f4f8;
+    --park-muted: #b4bdcb;
+    --park-drop: rgba(5, 8, 14, .48);
+    --park-light: rgba(255, 224, 185, .14);
+    --park-shade: rgba(8, 10, 16, .52);
+    --park-blue: #84b6ff; --park-blue-soft: #243754;
+    --park-indigo: #a9b6ff; --park-indigo-soft: #2a3058;
+    --park-green: #5fd7a0; --park-green-soft: #1e3a2f;
+    --park-amber: #eab338; --park-amber-soft: #413720;
+    --park-red: #f08a94; --park-red-soft: #44262b;
   }
 }
+/* 도구별 색은 ui/main.cjs가 편집기에 맞춰 --park-tool 값을 바꿉니다. */
+:root {
+  --park-tool: var(--park-blue);
+  --park-tool-soft: var(--park-blue-soft);
+  --park-tool-solid: #2f78ea;
+  --park-lift-sm: 2px 3px 7px var(--park-drop), inset 1.5px 2px 4px var(--park-light), inset -2px -2px 4px var(--park-shade);
+  --park-float: 6px 10px 24px var(--park-drop), 0 0 0 1px var(--park-line), inset 2px 2px 4px var(--park-light);
+  --park-sunk: inset 2px 2px 4px var(--park-shade), inset -1px -1px 3px var(--park-light);
+}
+
+/* 한글 편집기에서 '옛날 스타일'을 고른 사람의 화면은 바꾸지 않습니다. */
+:where(:root:not([data-theme-skin='oldschool'])) {
+  /* 1. 바탕: 탭 줄은 점토판, 도구 줄은 그 위에 얹은 밝은 점토 */
+  :is(.ribbon, .excel-header, .ribbon-tabs, .hwp-topbar, #studio-header, #menu-bar) {
+    background: var(--park-canvas) !important;
+    border-color: var(--park-line) !important;
+    color: var(--park-ink) !important;
+  }
+  :is(.ribbon-body, .excel-header > .ribbon) {
+    background: var(--park-paper) !important;
+    border-radius: 16px 18px 0 0 !important;
+    box-shadow: inset 2px 3px 4px var(--park-light) !important;
+  }
+  :is(.ribbon-group, .ribbon-band) { background: transparent !important; }
+  :is(.ribbon-sep, .rb-sep, .rb-mini-sep, .qa-sep, .tb-sep, .sb-sep) { background: var(--park-line) !important; }
+  .excel-header .ribbon-group { border-color: var(--park-line) !important; }
+
+  /* 2. 탭: 고른 탭만 솟아오릅니다 */
+  .ribbon-tabs:has(> .ribbon-tab), .excel-header > .ribbon-tabs { padding-top: 4px !important; padding-bottom: 4px !important; }
+  :is(.ribbon-tab:not(.ribbon-tab-file), .excel-header > .ribbon-tabs > button:not([class*='qa-'], [class*='ribbon-'])) {
+    /* 사용자 스타일로 배경·테두리를 바꾸면 Chromium이 기본 단추를 그리므로 끕니다. */
+    appearance: none !important;
+    height: 28px !important;
+    padding: 0 10px !important;
+    border: 0 !important;
+    border-radius: 11px 12px 10px 12px !important;
+    background: transparent !important;
+    color: var(--park-muted) !important;
+    font-weight: 650 !important;
+    line-height: 28px !important;
+  }
+  :is(.ribbon-tab, .excel-header > .ribbon-tabs > button)::after { display: none !important; }
+  :is(.ribbon-tab:not(.ribbon-tab-file), .excel-header > .ribbon-tabs > button:not([class*='qa-'], [class*='ribbon-'])):hover {
+    background: var(--park-sunken) !important;
+    color: var(--park-ink) !important;
+    box-shadow: var(--park-sunk) !important;
+  }
+  :is(.ribbon-tab:not(.ribbon-tab-file), .excel-header > .ribbon-tabs > button:not([class*='qa-'], [class*='ribbon-'])).active {
+    background: var(--park-paper) !important;
+    color: var(--park-tool) !important;
+    font-weight: 800 !important;
+    box-shadow: var(--park-lift-sm) !important;
+  }
+  .ribbon-tab-file {
+    appearance: none !important;
+    height: 28px !important;
+    border: 0 !important;
+    border-radius: 11px 12px 10px 12px !important;
+    line-height: 28px !important;
+    padding: 0 16px !important;
+    background: var(--park-tool-solid) !important;
+    color: #fff !important;
+    font-weight: 750 !important;
+    box-shadow: 2px 3px 7px var(--park-drop), inset 1.5px 2px 3px rgba(255, 255, 255, .35), inset -2px -3px 4px rgba(0, 0, 0, .22) !important;
+  }
+
+  /* 3. 단추: 평소에는 평평하고, 올리면 눌린 자리, 켜지면 도구 색 */
+  :is(.rb-big, .rb-small, .rb-icon, .rb-btn, .rb-caret, .rb-big-split-caret, .qa-btn, .gs-qp-main, .gs-qp-caret, .ribbon-tool, .cover-select,
+      .inline-tools > button, .tool-stack button, .color-tool, .color-tool-caret, .tb-btn, .sb-btn, .style-card, .style-gallery-more) {
+    appearance: none !important;
+    border-radius: 9px 10px 8px 10px !important;
+  }
+  :is(.rb-big, .rb-small, .rb-icon, .rb-btn, .rb-big-split-caret, .qa-btn, .gs-qp-main, .gs-qp-caret, button.ribbon-tool,
+      .inline-tools > button, .tool-stack button, .color-tool, .color-tool-caret, .tb-btn, .sb-btn):not(:disabled, .disabled):hover {
+    background: var(--park-sunken) !important;
+    border-color: transparent !important;
+    box-shadow: var(--park-sunk) !important;
+  }
+  :is(.rb-big, .rb-small, .rb-icon, .rb-btn, .ribbon-tool, .inline-tools > button, .tb-btn, .sb-btn, .style-card):is(.active, [aria-pressed='true']) {
+    background: var(--park-tool-soft) !important;
+    border-color: transparent !important;
+    color: var(--park-tool) !important;
+    box-shadow: var(--park-sunk) !important;
+  }
+  :is(.rb-big, .ribbon-tool).active :is(.rb-big-icon, .tool-icon-row) { color: var(--park-tool) !important; }
+  .style-card:not(.active), .style-gallery-more {
+    background: var(--park-paper) !important;
+    border-color: transparent !important;
+    box-shadow: var(--park-lift-sm) !important;
+  }
+
+  /* 4. 글꼴·크기 같은 고르는 칸은 눌러 판 면 */
+  :is(.rb-select, .rb-combo-caret, .rb-font-btn, .gs-dd-btn, .tb-page-input, .select-like:not(.compact), .sb-combo, .sb-size-group, .sb-ls-select,
+      .ribbon-body input:is([type='text'], [type='number'], :not([type])):not(.rb-select, .rb-size-input)) {
+    background-color: var(--park-sunken) !important;
+    border-color: var(--park-line) !important;
+    color: var(--park-ink) !important;
+  }
+  :is(.rb-font-btn, .gs-dd-btn, .tb-page-input, .select-like:not(.compact), .sb-combo, .sb-size-group, .sb-ls-select,
+      .ribbon-body input:is([type='text'], [type='number'], :not([type])):not(.rb-select, .rb-size-input)) {
+    border-radius: 9px 10px 8px 10px !important;
+    box-shadow: var(--park-sunk) !important;
+  }
+  :is(.rb-combo-caret, .rb-font-btn, .gs-dd-btn, button.select-like) { appearance: none !important; }
+  .rb-select { box-shadow: var(--park-sunk) !important; }
+
+  /* 5. 펼침 메뉴: 떠 있는 점토 카드 */
+  :is(.file-menu, .spacing-menu, .color-palette, .menu-select-drop, .rb-drop, .gs-dd-pop, .menu-dropdown, .md-sub-panel) {
+    background: var(--park-paper) !important;
+    border-color: transparent !important;
+    border-radius: 14px 15px 13px 15px !important;
+    box-shadow: var(--park-float) !important;
+    color: var(--park-ink) !important;
+  }
+  :is(.file-menu > button, .spacing-menu button:not([class*='swatch']), .menu-select-drop > button, .rb-menu > button, .gs-dd-item, .md-item, .md-sub) {
+    appearance: none !important;
+    border-radius: 8px 9px 7px 9px !important;
+  }
+  :is(.file-menu > button, .spacing-menu button:not([class*='swatch']), .menu-select-drop > button, .rb-menu > button, .gs-dd-item, .md-item, .md-sub):not(:disabled, .disabled):is(:hover, .active, .selected) {
+    background: var(--park-tool-soft) !important;
+    color: var(--park-tool) !important;
+  }
+
+  .mm-tools-end { background: var(--park-paper) !important; border-radius: 0 18px 0 0 !important; }
+
+  /* 6. 한글 편집기: 메뉴 막대와 두 줄 도구 막대 */
+  .menu-title {
+    border-color: transparent !important;
+    border-radius: 10px 11px 9px 11px !important;
+    color: var(--park-muted) !important;
+    font-weight: 650 !important;
+  }
+  .menu-title:hover { background: var(--park-sunken) !important; color: var(--park-ink) !important; }
+  .menu-item.open > .menu-title {
+    background: var(--park-paper) !important;
+    color: var(--park-tool) !important;
+    box-shadow: var(--park-lift-sm) !important;
+  }
+  #icon-toolbar {
+    background: var(--park-paper) !important;
+    border-color: var(--park-line) !important;
+    border-radius: 16px 18px 0 0 !important;
+    box-shadow: inset 2px 3px 4px var(--park-light) !important;
+  }
+  #icon-toolbar .tb-scroll-nav { background: var(--park-paper) !important; }
+  #style-bar { background: var(--park-paper) !important; border-color: var(--park-line) !important; }
+
+  /* 7. 상태 표시줄과 시트 탭 줄 */
+  :is(.sheet-tabs, .sheet-tab-bar, .status-bar, .statusbar, #status-bar) {
+    background-color: var(--park-canvas) !important;
+    border-color: var(--park-line) !important;
+    color: var(--park-ink) !important;
+  }
+  :is(#h-ruler, #v-ruler) { border-color: var(--park-line) !important; }
+
+  :is(.ribbon, .excel-header, #studio-header) :is(button, select, input):focus-visible {
+    outline: 2px solid var(--park-tool) !important;
+    outline-offset: -2px !important;
+  }
+}
+
+/* 한글의 종이와 눈금은 두고, 쪽 바깥 작업 영역에만 시작 화면과 같은 색을 씁니다. */
+#scroll { background-color: var(--park-canvas) !important; }
