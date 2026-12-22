@@ -225,6 +225,28 @@ body { background: var(--park-canvas); }
 .park-nav-item.current { background: var(--park-accent); color: #fff; font-weight: 750; box-shadow: var(--park-blue-shadow); }
 .park-nav-item:active { transform: translate(1px, 1.5px) scale(.98); }
 .park-library { margin-top: auto; }
+.park-update {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: -12px;
+  padding: 8px 11px;
+  border: 0;
+  border-radius: 13px 14px 12px 14px;
+  background: transparent;
+  color: var(--park-muted);
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.park-update:disabled { cursor: default; }
+.park-update:not(:disabled):hover { background: var(--park-sunken); }
+.park-update-text { color: var(--park-accent-text); font-weight: 700; }
+.park-update[data-status='latest'] .park-update-text { color: inherit; font-weight: 500; }
+.park-update[data-status='ready'] { background: var(--park-accent); color: #fff; box-shadow: var(--park-blue-shadow); }
+.park-update[data-status='ready'] .park-update-text { color: inherit; font-size: 13px; }
+.park-update-chip:not(:disabled) { background: var(--park-accent); color: #fff; box-shadow: var(--park-blue-shadow); }
+.park-update-chip:disabled { cursor: default; }
 
 .park-workspace {
   width: 100%;

@@ -44,6 +44,7 @@ launcher.innerHTML = `
       <button class="park-nav-item" data-action="new" type="button">${svg(icons.plus)}<span>새 문서</span></button>
     </nav>
     <button class="park-nav-item park-library" data-action="library" type="button">${svg(icons.library)}<span>파일 관리</span></button>
+    <button class="park-update" type="button" hidden><span class="park-update-version"></span><span class="park-update-text" role="status"></span></button>
   </aside>
   <section class="park-workspace" aria-labelledby="park-title">
     <header class="park-workspace-head">
@@ -104,6 +105,42 @@ back.type = 'button';
 back.className = 'park-back';
 back.textContent = '시작 화면으로';
 back.hidden = true;
+
+// 새 버전 안내. 편집 중에도 보이도록 탭 막대에 단추를 두고, 자세한 상태는 시작 화면 왼쪽 아래에 적습니다.
+const updateChip = document.createElement('button');
+updateChip.type = 'button';
+updateChip.className = 'park-back park-update-chip';
+updateChip.hidden = true;
+const updateRow = launcher.querySelector('.park-update');
+
+function paintUpdate(state) {
+  if (!state) return;
+  const { version, status, next, percent } = state;
+  updateRow.hidden = false;
+  updateRow.dataset.status = status;
+  updateRow.disabled = status === 'checking' || status === 'downloading';
+  updateRow.querySelector('.park-update-version').textContent = `버전 ${version}`;
+  updateRow.querySelector('.park-update-text').textContent = {
+    idle: '업데이트 확인',
+    checking: '업데이트 확인 중…',
+    latest: '최신 버전입니다',
+    downloading: `${next} 받는 중 ${percent}%`,
+    ready: `${next} 지금 설치`,
+    error: '확인하지 못함 · 다시 시도',
+  }[status] ?? '';
+  updateChip.hidden = status !== 'ready' && status !== 'downloading';
+  updateChip.disabled = status !== 'ready';
+  updateChip.textContent = status === 'ready' ? `${next} 업데이트 설치` : `업데이트 받는 중 ${percent}%`;
+  updateChip.title = status === 'ready'
+    ? '앱을 닫고 새 버전을 설치한 뒤 다시 엽니다. 저장하지 않은 문서가 있으면 먼저 묻습니다.'
+    : '받는 동안 계속 작업해도 됩니다.';
+}
+
+for (const button of [updateChip, updateRow]) button.addEventListener('click', () => void window.parkOffice.updateRun());
+if (window.parkOffice?.onUpdate) {
+  window.parkOffice.onUpdate(paintUpdate);
+  void window.parkOffice.updateState().then(paintUpdate);
+}
 
 let active = false;
 let showLibrary = false;
@@ -283,6 +320,7 @@ function mount() {
   if (body && launcher.parentElement !== body) body.append(launcher);
   // Windows 창 버튼 자리를 비워 두는 요소보다 앞에 둡니다.
   if (bar && back.parentElement !== bar) bar.insertBefore(back, bar.querySelector('.tab-bar-caption-spacer'));
+  if (bar && updateChip.parentElement !== bar) bar.insertBefore(updateChip, bar.querySelector('.tab-bar-caption-spacer'));
   const label = bar?.querySelector('.tab-home .tab-title');
   if (label && label.textContent !== productName) label.textContent = productName;
   if (label) label.closest('.tab-home').title = productName;
