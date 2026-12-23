@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import type { ParamValues } from "@/params";
-import { runSource, toCanvas } from "./run";
+import { GlslRunner } from "./glsl";
+import { runSource } from "./run";
 import type { ParsedCode } from "./parse";
 
 const WIDTH = 240;
 const HEIGHT = 135;
 const LENGTH = 3;
+
+/** 미리보기와 캔버스를 나눠 써서, 견본이 움직여도 미리보기가 느려지지 않게 합니다. */
+const thumbGlsl = new GlslRunner();
 
 let scenes: Promise<[OffscreenCanvas, OffscreenCanvas]> | null = null;
 
@@ -25,7 +29,7 @@ function loadScenes() {
 				ctx.scale(-1, 1);
 			}
 			ctx.drawImage(image, (canvas.width - image.width * scale) / 2, (canvas.height - image.height * scale) / 2, image.width * scale, image.height * scale);
-			return toCanvas(canvas, canvas.width, canvas.height);
+			return canvas;
 		};
 		return [make(false), make(true)];
 	})();
@@ -66,20 +70,21 @@ export function CodeThumb({
 				// 전환은 앞뒤로 잠시 멈춰야 무엇이 바뀌는지 보입니다.
 				const progress = parsed.kind === "transition" ? Math.min(1, Math.max(0, (time - 0.5) / 2)) : time / LENGTH;
 				try {
-					const image = await runSource({
+					await runSource({
 						code,
 						parsed,
 						params: latest.current.params,
 						frame: { width: WIDTH * 2, height: HEIGHT * 2, time, progress, duration: LENGTH, from: first, to: parsed.kind === "transition" ? second : null },
+						glsl: thumbGlsl,
+						paint: (image) => {
+							const canvas = canvasRef.current;
+							const ctx = canvas?.getContext("2d");
+							if (stopped || !canvas || !ctx) return;
+							ctx.clearRect(0, 0, canvas.width, canvas.height);
+							ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+							latest.current.onResult?.(null);
+						},
 					});
-					const canvas = canvasRef.current;
-					const ctx = canvas?.getContext("2d");
-					if (!stopped && canvas && ctx) {
-						ctx.clearRect(0, 0, canvas.width, canvas.height);
-						ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-						latest.current.onResult?.(null);
-					}
-					image.close();
 				} catch (error) {
 					if (!stopped) latest.current.onResult?.(error instanceof Error ? error.message : String(error));
 					return;

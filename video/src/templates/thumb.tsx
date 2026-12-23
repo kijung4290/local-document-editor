@@ -4,6 +4,7 @@ import { getGraphicDefinition, resolveGraphicParams } from "@/graphics";
 import { DEFAULT_GRAPHIC_SOURCE_SIZE } from "@/graphics/types";
 import { buildTransformFromParams, readOpacityFromParams } from "@/rendering";
 import { resolveTransformAtTime } from "@/rendering/animation-values";
+import { createCanvasSurface } from "@/services/renderer/canvas-utils";
 import { loadStickerSource } from "@/services/renderer/nodes/sticker-node";
 import { buildTextBackgroundFromElement, measureTextElement } from "@/text/measure-element";
 import { ensureFonts } from "@/text/fonts";
@@ -16,17 +17,32 @@ const WIDTH = 320;
 /** 마우스를 올리지 않았을 때 보여 줄 시각(초). 나타나는 움직임이 끝난 뒤입니다. */
 const STILL = 1.6;
 
-/** 효과 조각은 빼고, 글자와 도형을 실제와 같은 코드로 그립니다. */
-async function draw(ctx: CanvasRenderingContext2D, { canvas, items }: Template, time: number): Promise<void> {
-	const layers = await Promise.all(
+type Layer = { element: TimelineElement; source: CanvasImageSource | null; width: number; height: number };
+
+/** 스티커와 도형은 움직이는 동안 바뀌지 않으므로 처음에 한 번만 준비합니다. */
+function loadLayers({ items }: Template): Promise<Layer[]> {
+	const side = DEFAULT_GRAPHIC_SOURCE_SIZE;
+	return Promise.all(
 		[...items]
 			.sort((a, b) => b.track - a.track)
-			.map(async ({ element }) => ({ element: { ...element, id: "" } as TimelineElement, sticker: element.type === "sticker" ? await loadStickerSource({ stickerId: element.stickerId }).catch(() => null) : null })),
+			.map(async ({ element }) => {
+				const layer: Layer = { element: { ...element, id: "" } as TimelineElement, source: null, width: side, height: side };
+				if (element.type === "sticker") return { ...layer, ...(await loadStickerSource({ stickerId: element.stickerId }).catch(() => null)) };
+				if (element.type !== "graphic") return layer;
+				const { canvas, context } = createCanvasSurface({ width: side, height: side });
+				const definition = getGraphicDefinition({ definitionId: element.definitionId });
+				definition.render({ ctx: context, params: resolveGraphicParams({ definition, params: element.params }), width: side, height: side });
+				return { ...layer, source: canvas };
+			}),
 	);
+}
+
+/** 효과 조각은 빼고, 글자와 도형을 실제와 같은 코드로 그립니다. */
+function draw(ctx: CanvasRenderingContext2D, { canvas }: Template, layers: Layer[], time: number): void {
 	const ratio = ctx.canvas.width / canvas.width;
 	ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
 	ctx.clearRect(0, 0, canvas.width, canvas.height);
-	for (const { element, sticker } of layers) {
+	for (const { element, source, width, height } of layers) {
 		const localTime = time - element.startTime;
 		if (localTime < 0 || localTime >= element.duration || element.type === "effect") continue;
 		const { animations, params } = element;
@@ -39,20 +55,9 @@ async function draw(ctx: CanvasRenderingContext2D, { canvas, items }: Template, 
 		if (element.type === "text") {
 			const layout = measureTextElement({ element: element as TextElement, canvasHeight: canvas.height, localTime, ctx });
 			drawMeasuredTextLayout({ ctx, layout, textColor: String(params.color), background: layout.resolvedBackground, backgroundColor: buildTextBackgroundFromElement({ element: element as TextElement }).color, textBaseline: "middle" });
-		} else {
-			const side = DEFAULT_GRAPHIC_SOURCE_SIZE;
-			let source: CanvasImageSource | null = sticker?.source ?? null;
-			let [width, height] = [sticker?.width ?? side, sticker?.height ?? side];
-			if (element.type === "graphic") {
-				const shape = new OffscreenCanvas(side, side);
-				const definition = getGraphicDefinition({ definitionId: element.definitionId });
-				const shapeCtx = shape.getContext("2d");
-				if (shapeCtx) definition.render({ ctx: shapeCtx, params: resolveGraphicParams({ definition, params }), width: side, height: side });
-				source = shape;
-			}
+		} else if (source) {
 			const fit = Math.min(canvas.width / width, canvas.height / height);
-			[width, height] = [width * fit, height * fit];
-			if (source) ctx.drawImage(source, -width / 2, -height / 2, width, height);
+			ctx.drawImage(source, (-width * fit) / 2, (-height * fit) / 2, width * fit, height * fit);
 		}
 		ctx.restore();
 	}
@@ -69,9 +74,10 @@ export function TemplateThumb({ template }: { template: Template }) {
 			const ctx = canvasRef.current?.getContext("2d");
 			if (!ctx) return;
 			await ensureFonts(template.items.flatMap(({ element }) => (element.type === "text" ? [String(element.params.fontFamily)] : [])));
+			const layers = await loadLayers(template);
 			do {
 				const seconds = (performance.now() - started) / 1000;
-				await draw(ctx, template, playing ? (seconds * TICKS_PER_SECOND) % length : Math.min(STILL * TICKS_PER_SECOND, length / 2));
+				draw(ctx, template, layers, playing ? (seconds * TICKS_PER_SECOND) % length : Math.min(STILL * TICKS_PER_SECOND, length / 2));
 				if (playing) await new Promise(requestAnimationFrame);
 			} while (playing && !stopped);
 		};

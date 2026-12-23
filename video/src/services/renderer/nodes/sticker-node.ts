@@ -1,4 +1,5 @@
 import { resolveStickerId } from "@/stickers";
+import { createSourceCache } from "./source-cache";
 import {
 	VisualNode,
 	type ResolvedVisualSourceNodeState,
@@ -17,17 +18,14 @@ interface CachedStickerSource {
 	height: number;
 }
 
-const stickerSourceCache = new Map<string, Promise<CachedStickerSource>>();
+const cached = createSourceCache<CachedStickerSource>(40);
 
 export function loadStickerSource({
 	stickerId,
 }: {
 	stickerId: string;
 }): Promise<CachedStickerSource> {
-	const cached = stickerSourceCache.get(stickerId);
-	if (cached) return cached;
-
-	const promise = (async (): Promise<CachedStickerSource> => {
+	return cached(stickerId, async () => {
 		const url = resolveStickerId({
 			stickerId,
 			options: { width: 200, height: 200 },
@@ -38,7 +36,7 @@ export function loadStickerSource({
 		await new Promise<void>((resolve, reject) => {
 			image.onload = () => resolve();
 			image.onerror = () =>
-				reject(new Error(`Failed to load sticker: ${stickerId}`));
+				reject(new Error(`스티커를 읽지 못했습니다: ${stickerId}`));
 			image.src = url;
 		});
 
@@ -47,10 +45,7 @@ export function loadStickerSource({
 			width: image.naturalWidth,
 			height: image.naturalHeight,
 		};
-	})();
-
-	stickerSourceCache.set(stickerId, promise);
-	return promise;
+	});
 }
 
 export class StickerNode extends VisualNode<

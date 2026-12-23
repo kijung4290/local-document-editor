@@ -35,6 +35,7 @@ type RenderedCacheEntry = {
 type ExternalCacheEntry = {
 	kind: "external";
 	source: CanvasImageSource;
+	version?: number;
 	width: number;
 	height: number;
 };
@@ -101,6 +102,7 @@ class WasmCompositor {
 		if (
 			previous?.kind === "external" &&
 			previous.source === texture.source &&
+			previous.version === texture.version &&
 			previous.width === texture.width &&
 			previous.height === texture.height
 		) {
@@ -115,6 +117,7 @@ class WasmCompositor {
 		});
 		uploadTexture({
 			id: texture.id,
+			// 올릴 캔버스를 다음 장면에서 다시 쓰면 영상을 여러 겹 겹쳤을 때 GPU가 멈춥니다. 매번 새로 만듭니다.
 			source: ensureOffscreenCanvas({
 				source: texture.source,
 				width: texture.width,
@@ -127,6 +130,7 @@ class WasmCompositor {
 		this.cache.set(texture.id, {
 			kind: "external",
 			source: texture.source,
+			version: texture.version,
 			width: texture.width,
 			height: texture.height,
 		});

@@ -1,9 +1,10 @@
 import { drawCssBackground } from "@/gradients";
 import { getMaskDefinition } from "@/masks";
+import { ensureFont } from "@/text/fonts";
 import { incrementCounter } from "@/diagnostics/render-perf";
 import type { AnyBaseNode } from "../nodes/base-node";
 import type { CanvasRenderer } from "../canvas-renderer";
-import { createCanvasSurface } from "../canvas-utils";
+import { createCanvasSurface, createFrameSurface } from "../canvas-utils";
 import { BlurBackgroundNode } from "../nodes/blur-background-node";
 import { ColorNode } from "../nodes/color-node";
 import { EffectLayerNode } from "../nodes/effect-layer-node";
@@ -169,10 +170,10 @@ async function collectNode({
 		const textureId = `${path}:blur-background`;
 		const { width, height } = renderer;
 		const { backdropSource, passes } = node.resolved;
-		// Backdrop pixels come from a decoded video/image frame whose identity
-		// already changes when it changes. Hashing the source reference is
-		// enough to let us skip redraws on frozen frames.
-		const contentHash = `blur:${identityKey(backdropSource.source)}:${backdropSource.width}x${backdropSource.height}:${width}x${height}`;
+		// Backdrop pixels come from a decoded video/image frame. Hashing the
+		// source reference and its version is enough to skip redraws on frozen
+		// frames.
+		const contentHash = `blur:${identityKey(backdropSource.source)}:${backdropSource.version}:${backdropSource.width}x${backdropSource.height}:${width}x${height}`;
 		textures.set(textureId, {
 			kind: "rendered",
 			id: textureId,
@@ -270,26 +271,36 @@ async function collectVisualSourceNode({
 			? DEFAULT_GRAPHIC_SOURCE_SIZE
 			: (node.resolved as ResolvedVisualSourceNodeState).sourceHeight;
 
-	const textureId = `${path}:source`;
-	textures.set(
-		textureId,
-		node.resolved.code
-			? await codeTexture({ id: textureId, source, chain: node.resolved.code })
-			: {
-					kind: "external",
-					id: textureId,
-					source,
-					width: sourceWidth,
-					height: sourceHeight,
-				},
-	);
-
 	const transform = computeVisualTransform({
 		renderer,
 		resolved: node.resolved,
 		sourceWidth,
 		sourceHeight,
 	});
+	// 크기가 0인 캔버스는 그릴 수 없습니다. 어차피 보이지 않습니다.
+	if (Math.round(transform.width) < 1 || Math.round(transform.height) < 1) {
+		return;
+	}
+
+	const textureId = `${path}:source`;
+	textures.set(
+		textureId,
+		node.resolved.code
+			? await codeTexture({ id: textureId, source, chain: node.resolved.code, strict: renderer.strict })
+			: {
+					kind: "external",
+					id: textureId,
+					source,
+					version: "sourceVersion" in node.resolved ? node.resolved.sourceVersion : undefined,
+					width: sourceWidth,
+					height: sourceHeight,
+				},
+	);
+
+	const elementMask = node.params.masks?.[0];
+	if (elementMask?.type === "text") {
+		await ensureFont(elementMask.params.fontFamily);
+	}
 	const { mask, strokeLayer } = buildMaskArtifacts({
 		node,
 		renderer,
@@ -341,10 +352,9 @@ async function collectTextNode({
 	})}`;
 	const { code } = node.resolved;
 	if (code) {
-		const canvas = new OffscreenCanvas(width, height);
-		const ctx = canvas.getContext("2d");
-		if (ctx) renderTextToContext({ node, ctx });
-		textures.set(textureId, await codeTexture({ id: textureId, source: canvas, chain: code }));
+		const { canvas, context } = createFrameSurface({ width, height });
+		renderTextToContext({ node, ctx: context });
+		textures.set(textureId, await codeTexture({ id: textureId, source: canvas, chain: code, strict: renderer.strict }));
 	} else {
 		textures.set(textureId, {
 			kind: "rendered",

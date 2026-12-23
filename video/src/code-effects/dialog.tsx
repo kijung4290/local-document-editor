@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { PropertyParamField } from "@/components/editor/panels/properties/components/property-param-field";
 import { Button } from "@/components/ui/button";
@@ -32,6 +32,12 @@ function CodeEditor({ type, initial }: { type: string | null; initial: string })
 			return { parsed: null, parseError: error instanceof Error ? error.message : String(error) };
 		}
 	}, [code]);
+	// 한 글자마다 셰이더와 작업자를 새로 만들지 않도록 입력이 잠깐 멈추면 그립니다.
+	const [shown, setShown] = useState({ code, parsed });
+	useEffect(() => {
+		const timer = setTimeout(() => setShown({ code, parsed }), 250);
+		return () => clearTimeout(timer);
+	}, [code, parsed]);
 	const error = parseError ?? runError;
 	const dirty = code !== (savedCode ?? initial);
 
@@ -147,7 +153,7 @@ function CodeEditor({ type, initial }: { type: string | null; initial: string })
 					</div>
 					<div className="flex w-[380px] shrink-0 flex-col overflow-y-auto">
 						<div className="bg-black">
-							{parsed ? <CodeThumb code={code} parsed={parsed} params={params} playing onResult={setRunError} className="aspect-video w-full" /> : <div className="aspect-video w-full" />}
+							{shown.parsed ? <CodeThumb code={shown.code} parsed={shown.parsed} params={params} playing onResult={setRunError} className="aspect-video w-full" /> : <div className="aspect-video w-full" />}
 						</div>
 						{error && (
 							<pre role="alert" className="text-destructive bg-destructive/10 max-h-40 shrink-0 overflow-auto px-4 py-3 text-xs whitespace-pre-wrap">

@@ -20,7 +20,7 @@ import {
 import { ensureFont } from "@/text/fonts";
 import { resolveColorAtTime, resolveOpacityAtTime } from "@/animation/values";
 import { resolveTransformAtTime } from "@/rendering/animation-values";
-import { INCOMING_SUFFIX, videoCache } from "@/services/video-cache/service";
+import { videoCache } from "@/services/video-cache/service";
 import { buildChain, type CodeChain } from "@/code-effects/compose";
 import type { EffectStep } from "@/code-effects/run";
 import { TICKS_PER_SECOND } from "@/wasm";
@@ -53,8 +53,8 @@ import type {
 type ResolveContext = {
 	renderer: CanvasRenderer;
 	time: number;
-	/** 전환 중이면 클립의 앞뒤 끝을 넘어서도 그립니다. 뒤 클립은 영상 읽는 자리도 따로 씁니다. */
-	edge?: "from" | "to";
+	/** 전환 중이면 클립의 앞뒤 끝을 넘어서도 그립니다. */
+	edge?: boolean;
 };
 
 export async function resolveRenderTree({
@@ -124,8 +124,8 @@ async function resolveTransitionNode({ node, context }: { node: TransitionNode; 
 	if (!node.resolved) return;
 	const { from, to } = node.params;
 	await Promise.all([
-		from && resolveNode({ node: from, context: { ...context, edge: "from" } }),
-		to && resolveNode({ node: to, context: { ...context, edge: "to" } }),
+		from && resolveNode({ node: from, context: { ...context, edge: true } }),
+		to && resolveNode({ node: to, context: { ...context, edge: true } }),
 	]);
 }
 
@@ -287,7 +287,7 @@ async function resolveVideoNode({
 		sourceTimeTicks = Math.max(0, Math.min(sourceTimeTicks, end - TICKS_PER_SECOND / 20));
 	}
 	const frame = await videoCache.getFrameAt({
-		mediaId: context.edge === "to" ? `${node.params.mediaId}${INCOMING_SUFFIX}` : node.params.mediaId,
+		mediaId: node.params.mediaId,
 		file: node.params.file,
 		time: mediaTimeToSeconds({ time: roundMediaTime({ time: sourceTimeTicks }) }),
 	});
@@ -308,6 +308,7 @@ async function resolveVideoNode({
 	return {
 		...visualState,
 		source: frame.canvas,
+		sourceVersion: frame.timestamp,
 		sourceWidth: frame.canvas.width,
 		sourceHeight: frame.canvas.height,
 	};
@@ -530,6 +531,7 @@ async function resolveBackdropSource({
 
 		return {
 			source: frame.canvas,
+			version: frame.timestamp,
 			width: frame.canvas.width,
 			height: frame.canvas.height,
 		};
@@ -552,8 +554,8 @@ function resolveEffectLayerNode({
 }): ResolvedEffectLayerNodeState | null {
 	const time = context.time;
 	if (
-		time < node.params.timeOffset - 1e-6 ||
-		time >= node.params.timeOffset + node.params.duration + 1e-6
+		time < node.params.timeOffset ||
+		time >= node.params.timeOffset + node.params.duration
 	) {
 		return null;
 	}
@@ -561,7 +563,7 @@ function resolveEffectLayerNode({
 	const shared = {
 		effects: node.params.effects,
 		animations: node.params.animations,
-		localTime: Math.max(0, time - node.params.timeOffset),
+		localTime: time - node.params.timeOffset,
 		width: context.renderer.width,
 		height: context.renderer.height,
 	};

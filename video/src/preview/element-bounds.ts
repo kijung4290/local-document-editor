@@ -2,7 +2,7 @@ import type { SceneTracks, TimelineElement } from "@/timeline";
 import type { MediaAsset } from "@/media/types";
 import { STICKER_INTRINSIC_SIZE_FALLBACK } from "@/stickers/intrinsic-size";
 import { DEFAULT_GRAPHIC_SOURCE_SIZE } from "@/graphics";
-import { measureTextElement } from "@/text/measure-element";
+import { getTextMeasurementContext, measureTextElement } from "@/text/measure-element";
 import {
 	getElementLocalTime,
 } from "@/animation";
@@ -185,15 +185,11 @@ function getElementBounds({
 			localTime,
 		});
 
-		const canvas = document.createElement("canvas");
-		const ctx = canvas.getContext("2d");
-		if (!ctx) return null;
-
 		const measured = measureTextElement({
 			element,
 			canvasHeight,
 			localTime,
-			ctx,
+			ctx: getTextMeasurementContext(),
 		});
 
 		return getTransformedRectBounds({

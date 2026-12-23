@@ -46,10 +46,11 @@ export function renderTextToContext({
 
 	ctx.save();
 	ctx.translate(x, y);
-	ctx.scale(resolved.transform.scaleX, resolved.transform.scaleY);
+	// 다른 조각과 미리보기 상자처럼 크기를 먼저 바꾼 뒤 돌립니다. 거꾸로 하면 가로세로 배율이 다를 때 찌그러집니다.
 	if (resolved.transform.rotate) {
 		ctx.rotate((resolved.transform.rotate * Math.PI) / 180);
 	}
+	ctx.scale(resolved.transform.scaleX, resolved.transform.scaleY);
 
 	drawMeasuredTextLayout({
 		ctx,

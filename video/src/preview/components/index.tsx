@@ -191,7 +191,7 @@ function PreviewCanvas({
 	}, [renderer]);
 
 	const render = useCallback(() => {
-		if (!renderTree || renderingRef.current) return;
+		if (!renderTree || renderingRef.current || editor.renderer.isExporting) return;
 
 		const renderTime = Math.min(
 			editor.playback.getCurrentTime(),
@@ -213,19 +213,22 @@ function PreviewCanvas({
 		lastSceneRef.current = renderTree;
 		lastFrameRef.current = frame;
 		renderer
-			.render({ node: renderTree, time: renderTime })
-			.then(() => {
-				const display = displayRef.current;
-				const context = display?.getContext("2d");
-				if (!display || !context) return;
-				context.clearRect(0, 0, display.width, display.height);
-				context.drawImage(renderer.getOutputCanvas(), 0, 0);
+			.render({
+				node: renderTree,
+				time: renderTime,
+				read: (canvas) => {
+					const display = displayRef.current;
+					const context = display?.getContext("2d");
+					if (!display || !context) return;
+					context.clearRect(0, 0, display.width, display.height);
+					context.drawImage(canvas, 0, 0);
+				},
 			})
 			.catch((error: unknown) => console.error("미리보기를 그리지 못했습니다.", error))
 			.finally(() => {
 				renderingRef.current = false;
 			});
-	}, [renderer, renderTree, editor.playback, editor.timeline]);
+	}, [renderer, renderTree, editor.playback, editor.timeline, editor.renderer]);
 
 	useRafLoop(render);
 

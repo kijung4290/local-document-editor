@@ -17,8 +17,9 @@ import { cn } from "@/utils/ui";
 import {
 	getExportMimeType,
 	getExportFileExtension,
-	downloadBuffer,
+	toFileName,
 } from "@/export";
+import { downloadBlob } from "@/utils/browser";
 import { Check, Copy, Download, RotateCcw } from "lucide-react";
 import {
 	EXPORT_FORMAT_VALUES,
@@ -112,7 +113,7 @@ function ExportPopover({
 	);
 
 	const handleExport = async () => {
-		if (!activeProject) return;
+		if (!activeProject || editor.project.getExportState().isExporting) return;
 
 		const result = await editor.project.export({
 			options: {
@@ -129,10 +130,9 @@ function ExportPopover({
 		}
 
 		if (result.success && result.buffer) {
-			downloadBuffer({
-				buffer: result.buffer,
-				filename: `${activeProject.metadata.name}${getExportFileExtension({ format })}`,
-				mimeType: getExportMimeType({ format }),
+			downloadBlob({
+				blob: new Blob([result.buffer], { type: getExportMimeType({ format }) }),
+				filename: `${toFileName(activeProject.metadata.name, "영상")}${getExportFileExtension({ format })}`,
 			});
 
 			editor.project.clearExportState();
@@ -148,7 +148,7 @@ function ExportPopover({
 		<PopoverContent className="bg-background mr-4 flex w-80 flex-col p-0">
 			{exportResult && !exportResult.success ? (
 				<ExportError
-					error={exportResult.error || "Unknown error occurred"}
+					error={exportResult.error || "알 수 없는 문제로 내보내지 못했습니다"}
 					onRetry={handleExport}
 				/>
 			) : (

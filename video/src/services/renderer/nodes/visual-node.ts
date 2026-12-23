@@ -32,6 +32,8 @@ export interface ResolvedVisualNodeState {
 
 export interface ResolvedVisualSourceNodeState extends ResolvedVisualNodeState {
 	source: CanvasImageSource;
+	/** 같은 캔버스에 다른 장면이 담길 때 달라지는 값 */
+	sourceVersion?: number;
 	sourceWidth: number;
 	sourceHeight: number;
 }

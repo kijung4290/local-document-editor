@@ -49,22 +49,7 @@ export function getExportFileExtension({
 	return `.${format}`;
 }
 
-export function downloadBuffer({
-	buffer,
-	filename,
-	mimeType,
-}: {
-	buffer: ArrayBuffer;
-	filename: string;
-	mimeType: string;
-}): void {
-	const blob = new Blob([buffer], { type: mimeType });
-	const url = URL.createObjectURL(blob);
-	const downloadLink = document.createElement("a");
-	downloadLink.href = url;
-	downloadLink.download = filename;
-	document.body.appendChild(downloadLink);
-	downloadLink.click();
-	document.body.removeChild(downloadLink);
-	URL.revokeObjectURL(url);
+/** 윈도우 파일 이름에 쓸 수 없는 글자를 바꿉니다. */
+export function toFileName(name: string, fallback: string): string {
+	return name.replace(/[<>:"/\\|?*]/g, "-").trim() || fallback;
 }

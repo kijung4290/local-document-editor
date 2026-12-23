@@ -1,3 +1,4 @@
+import { createSourceCache } from "./source-cache";
 import {
 	VisualNode,
 	type ResolvedVisualSourceNodeState,
@@ -15,7 +16,7 @@ export interface CachedImageSource {
 	height: number;
 }
 
-const imageSourceCache = new Map<string, Promise<CachedImageSource>>();
+const cached = createSourceCache<CachedImageSource>(40);
 
 export function loadImageSource({
 	url,
@@ -24,17 +25,12 @@ export function loadImageSource({
 	url: string;
 	maxSourceSize?: number;
 }): Promise<CachedImageSource> {
-	const cacheKey = `${url}::${maxSourceSize ?? "full"}`;
-
-	const cached = imageSourceCache.get(cacheKey);
-	if (cached) return cached;
-
-	const promise = (async (): Promise<CachedImageSource> => {
+	return cached(`${url}::${maxSourceSize ?? "full"}`, async () => {
 		const image = new Image();
 
 		await new Promise<void>((resolve, reject) => {
 			image.onload = () => resolve();
-			image.onerror = () => reject(new Error("Image load failed"));
+			image.onerror = () => reject(new Error("사진 파일을 읽지 못했습니다."));
 			image.src = url;
 		});
 
@@ -62,10 +58,7 @@ export function loadImageSource({
 		}
 
 		return { source: image, width: naturalWidth, height: naturalHeight };
-	})();
-
-	imageSourceCache.set(cacheKey, promise);
-	return promise;
+	});
 }
 
 export class ImageNode extends VisualNode<
