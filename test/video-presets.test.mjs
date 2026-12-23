@@ -1,41 +1,15 @@
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { build } from 'esbuild';
+import { loadVideo, T } from './helpers/load-video.mjs';
 
-// 영상 편집기의 패키지를 설치하지 않아도 돌도록, 바깥 패키지는 무엇이든 받아 주는 빈 모듈로 바꿉니다.
-const root = fileURLToPath(new URL('../video/', import.meta.url));
-const T = 120_000;
-const empty = `const any = new Proxy(function () {}, { get: (_, key) => (key === Symbol.toPrimitive ? () => 0 : key === 'prototype' ? {} : any), apply: () => any, construct: () => ({}) });
-// esbuild는 모듈의 프로토타입을 이어받으므로, 이름을 미리 몰라도 무엇이든 꺼내집니다.
-module.exports = Object.create(new Proxy({ TICKS_PER_SECOND: () => ${T} }, { get: (own, key) => own[key] ?? (key === '__esModule' ? undefined : any) }));`;
-const { outputFiles } = await build({
-  absWorkingDir: root,
-  stdin: {
-    contents: `export { buildPresetPatch, capturePreset, duplicateEffect, isPreset, resetEffect } from '@/presets/preset';
+const { buildPresetPatch, capturePreset, channel, createGroupRenamer, duplicateEffect, fitTemplate, isPreset, isTemplate, resetEffect, v7ToV8, runMigrations, getPresetShortcuts, SHORTCUT_PRESETS, ACTIONS } = await loadVideo(`export { buildPresetPatch, capturePreset, duplicateEffect, isPreset, resetEffect } from '@/presets/preset';
 export { channel } from '@/presets/builtin';
 export { fitTemplate, isTemplate } from '@/templates/template';
 export { createGroupRenamer } from '@/templates/group';
 export { runMigrations, CURRENT_VERSION } from '@/actions/keybindings/migrations';
 export { getPresetShortcuts, SHORTCUT_PRESETS } from '@/actions/presets';
 export { ACTIONS } from '@/actions/definitions';
-export { v7ToV8 } from '@/actions/keybindings/migrations/v7-to-v8';`,
-    resolveDir: root,
-  },
-  bundle: true, write: false, format: 'cjs', platform: 'node', logLevel: 'error', jsx: 'automatic',
-  alias: { '@': `${root}src` },
-  plugins: [{
-    name: 'empty-packages',
-    setup(builder) {
-      builder.onResolve({ filter: /^[@a-z]/ }, ({ path }) => (path.startsWith('@/') ? null : { path, namespace: 'empty' }));
-      builder.onLoad({ filter: /.*/, namespace: 'empty' }, () => ({ contents: empty, loader: 'js' }));
-    },
-  }],
-});
-const loaded = { exports: {} };
-new Function('module', 'exports', 'require', outputFiles[0].text)(loaded, loaded.exports, createRequire(import.meta.url));
-const { buildPresetPatch, capturePreset, channel, createGroupRenamer, duplicateEffect, fitTemplate, isPreset, isTemplate, resetEffect, v7ToV8, runMigrations, getPresetShortcuts, SHORTCUT_PRESETS, ACTIONS } = loaded.exports;
+export { v7ToV8 } from '@/actions/keybindings/migrations/v7-to-v8';`);
 
 const canvas = { width: 1920, height: 1080 };
 const clip = (seconds, more) => ({ id: 'clip', type: 'video', name: '클립', startTime: 0, duration: seconds * T, trimStart: 0, trimEnd: 0, params: { 'transform.positionX': 300, 'transform.scaleX': 0.5, opacity: 0.8 }, ...more });

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { cp, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Arch, Platform, build } from 'electron-builder';
@@ -11,6 +11,13 @@ const project = fileURLToPath(new URL('..', import.meta.url));
 const manifest = JSON.parse(await readFile(join(project, 'package.json'), 'utf8'));
 const cache = join(project, 'tmp', 'build-downloads');
 
+/** 설치 폴더에 넣는 문서도구.cmd의 내용입니다. 경로의 역슬래시가 줄바꿈 같은 특수 문자로 바뀌지 않게 String.raw로 적습니다. */
+export const documentToolsCommand = [
+  '@echo off', 'setlocal', 'chcp 65001 >nul',
+  String.raw`"%~dp0resources\document-tools\node.exe" "%~dp0resources\document-tools\document-tools.mjs" %*`,
+  'exit /b %errorlevel%', '',
+].join('\r\n');
+
 async function addDocumentTools(runtime, node) {
   const target = join(runtime, 'resources', 'document-tools');
   await mkdir(target, { recursive: true });
@@ -18,11 +25,7 @@ async function addDocumentTools(runtime, node) {
     cp(join(node, 'node.exe'), join(target, 'node.exe')),
     cp(join(node, 'LICENSE'), join(target, 'LICENSE-Node.txt')),
     cp(join(project, 'document-tools.mjs'), join(target, 'document-tools.mjs')),
-    writeFile(join(runtime, '문서도구.cmd'), [
-      '@echo off', 'setlocal', 'chcp 65001 >nul',
-      '"%~dp0resources\document-tools\node.exe" "%~dp0resources\document-tools\document-tools.mjs" %*',
-      'exit /b %errorlevel%', '',
-    ].join('\r\n'), 'ascii'),
+    writeFile(join(runtime, '문서도구.cmd'), documentToolsCommand, 'ascii'),
   ]);
 
   const nodeModules = join(project, 'node_modules');
@@ -46,11 +49,16 @@ async function buildWindows() {
     fetchNode(cache),
   ]);
   const staging = await mkdtemp(join(project, 'tmp', 'build-'));
-  const runtime = join(staging, 'app');
-  await prepare(engine, { output: runtime, version, repository });
-  await addDocumentTools(runtime, node);
-  const output = testVersion ? join(project, 'tmp', `installer-${version}`) : join(project, 'release');
-  await packageWindows(runtime, output, version);
+  try {
+    const runtime = join(staging, 'app');
+    await prepare(engine, { output: runtime, version, repository });
+    await addDocumentTools(runtime, node);
+    const output = testVersion ? join(project, 'tmp', `installer-${version}`) : join(project, 'release');
+    await packageWindows(runtime, output, version);
+  } finally {
+    // 1GB쯤 되는 실행 환경 사본입니다. 백신이 새 실행 파일을 잠시 잡고 있을 수 있어 여러 번 해 봅니다.
+    await rm(staging, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+  }
 }
 
 export async function packageWindows(runtime, output, version) {

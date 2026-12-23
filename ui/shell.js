@@ -316,10 +316,19 @@ document.addEventListener('dragleave', (event) => {
 });
 document.addEventListener('drop', () => drop.classList.remove('dragging'), true);
 
+// 요소가 새로 생기거나 없어지는 것만 보고, 모양은 시작 화면을 보이고 감추는 요소(app-frame-content) 하나만 봅니다.
+const observer = new MutationObserver((records) => {
+  // 최근 파일 목록처럼 시작 화면 안에서 바뀐 것은 이 파일이 한 일입니다.
+  if (records.some(({ target }) => !launcher.contains(target))) mount();
+});
+
 function mount() {
   const body = document.querySelector('.app-frame-content');
   const bar = document.querySelector('.tab-bar');
-  if (body && launcher.parentElement !== body) body.append(launcher);
+  if (body && launcher.parentElement !== body) {
+    body.append(launcher);
+    observer.observe(body, { attributes: true, attributeFilter: ['style'] });
+  }
   // Windows 창 버튼 자리를 비워 두는 요소보다 앞에 둡니다.
   if (bar && back.parentElement !== bar) bar.insertBefore(back, bar.querySelector('.tab-bar-caption-spacer'));
   if (bar && updateChip.parentElement !== bar) bar.insertBefore(updateChip, bar.querySelector('.tab-bar-caption-spacer'));
@@ -335,8 +344,6 @@ function mount() {
 if (home && tabs) {
   launcher.hidden = true;
   document.documentElement.classList.add('park-shell');
-  new MutationObserver((records) => {
-    if (records.some((record) => record.type === 'childList' || record.target.classList.contains('app-frame-content'))) mount();
-  }).observe(document.getElementById('root'), { childList: true, subtree: true, attributes: true, attributeFilter: ['style'] });
+  observer.observe(document.getElementById('root'), { childList: true, subtree: true });
   mount();
 }

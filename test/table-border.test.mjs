@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { patchHwpStudio } from '../build/table-border.mjs';
 import { cellSides, directionOperation, occupiedSlots } from '../ui/table-border.js';
-import { lineAt, lineEdits, linesInScope, tableLines } from '../ui/table-line-menu.js';
+import { installTableLineMenu, lineAt, lineEdits, linesInScope, tableLines } from '../ui/table-line-menu.js';
 
 const thick = { type: 1, width: 6, color: '#000000' };
 const dotted = { type: 3, width: 0, color: '#0055cc' };
@@ -79,4 +79,39 @@ test('굵기만 바꾸면 종류와 색을 지키고 없던 선은 실선으로 
   assert.equal(edit(thick, { type: 0 }).borderLeft.type, 0);
   assert.equal(edit({ ...thick, width: 1 }, { type: 8 }).borderLeft.width, 10, '이중선은 두 줄로 보이는 굵기로 올린다');
   assert.equal(edit({ ...thick, width: 12 }, { type: 8 }).borderLeft.width, 12);
+});
+
+test('선을 눌렀을 때만 자세히 계산하고, 표 안의 표는 기존 메뉴에 맡긴다', (t) => {
+  const listeners = {};
+  const nothing = () => {};
+  globalThis.document = { createElement: () => ({}), head: { appendChild: nothing }, getElementById: () => null, addEventListener: (type, listener) => { listeners[type] = listener; } };
+  globalThis.window = { addEventListener: nothing };
+  t.after(() => { delete globalThis.document; delete globalThis.window; });
+
+  let calls;
+  let cellPath = [{}];
+  const table = { type: 'table', x: 0, y: 0, w: 300, h: 60, stableIndex: [0, 0, 0], secIdx: 0, paraIdx: 0, controlIdx: 0 };
+  const answers = {
+    getPageControlLayout: () => ({ controls: [table] }),
+    getTableCellBboxesAtPage: () => boxes,
+    hitTest: () => ({ cellPath }),
+  };
+  const wasm = Object.fromEntries(Object.entries(answers).map(([name, answer]) => [name, () => { calls.push(name); return answer(); }]));
+  const editor = {
+    wasm, container: { contains: () => true }, viewportManager: { getZoom: () => 1 },
+    pagePointFromClientPoint: (pageX, pageY) => ({ pageIdx: 0, pageX, pageY }),
+  };
+  installTableLineMenu({ getInputHandler: () => editor, getContext: () => ({ hasDocument: true }), eventBus: { on: nothing } });
+  // Ctrl을 누른 채 선을 고르면 기존 동작을 막으므로, 막았는지로 선을 찾았는지 압니다.
+  const press = (clientX, clientY) => {
+    calls = [];
+    let found = false;
+    listeners.mousedown({ button: 0, ctrlKey: true, clientX, clientY, preventDefault: () => { found = true; }, stopImmediatePropagation: nothing });
+    return [found, ...calls];
+  };
+  assert.deepEqual(press(500, 500), [false, 'getPageControlLayout']);
+  assert.deepEqual(press(150, 30), [false, 'getPageControlLayout', 'getTableCellBboxesAtPage']);
+  assert.deepEqual(press(150, 40), [true, 'getPageControlLayout', 'getTableCellBboxesAtPage', 'hitTest']);
+  cellPath = [{}, {}];
+  assert.equal(press(150, 40)[0], false);
 });

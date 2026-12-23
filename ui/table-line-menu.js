@@ -114,9 +114,6 @@ export function installTableLineMenu({ getInputHandler, getContext, eventBus, Ce
     const { pageIdx, pageX, pageY } = point;
     const tolerance = HIT_PIXELS / editor.viewportManager.getZoom();
     try {
-      // 표 안의 표는 셀 번호 체계가 달라 기존 메뉴에 맡깁니다.
-      const target = editor.wasm.hitTest(pageIdx, pageX, pageY);
-      if ((target?.cellPath?.length ?? 0) > 1) return null;
       const controls = editor.wasm.getPageControlLayout(pageIdx).controls ?? [];
       let found = null;
       let owner = null;
@@ -128,14 +125,16 @@ export function installTableLineMenu({ getInputHandler, getContext, eventBus, Ce
         if (control.stableIndex?.length !== 3) return null;
         const [sec, ppi, ci] = [control.secIdx, control.paraIdx, control.controlIdx];
         // 머리말처럼 번호가 겹치는 다른 표를 고치지 않도록, 이 쪽에 실제로 그려진 셀에서 선을 찾습니다.
-        const cells = editor.wasm.getTableCellBboxes(sec, ppi, ci).filter((cell) => cell.pageIndex === pageIdx);
+        // 클릭할 때마다 하는 일이라, 여러 쪽에 걸친 긴 표도 이 쪽의 셀만 읽습니다.
+        const cells = editor.wasm.getTableCellBboxesAtPage(sec, ppi, ci, pageIdx).filter((cell) => cell.pageIndex === pageIdx);
         const line = lineAt(tableLines(cells), pageX, pageY, tolerance);
         if (line) {
           found = line;
           owner = { sec, ppi, ci };
         }
       }
-      if (found) return { table: owner, line: found };
+      // 표 안의 표는 셀 번호 체계가 달라 기존 메뉴에 맡깁니다.
+      if (found && (editor.wasm.hitTest(pageIdx, pageX, pageY)?.cellPath?.length ?? 0) <= 1) return { table: owner, line: found };
     } catch (error) {
       console.warn('[표 선] 위치를 확인하지 못했습니다.', error);
     }

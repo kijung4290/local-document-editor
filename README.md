@@ -87,6 +87,6 @@ npm run build:windows
 - [rhwp](https://github.com/edwardkim/rhwp) · MIT. 이음오피스에 포함된 한글 렌더링과 편집 엔진.
 - [kordoc](https://github.com/chrisryugj/kordoc) · MIT. 로컬 문서 추출과 HWPX 양식 처리.
 - [OpenCut](https://github.com/OpenCut-app/OpenCut) · MIT. 영상 편집 탭의 바탕(OpenCut Classic). 고친 소스는 `video/`에 있습니다.
-- [Google Fonts](https://github.com/google/fonts)의 한글 글꼴 23종 · SIL OFL 1.1. 영상 편집 탭의 글꼴. 빌드할 때 정해진 판을 받아 해시를 확인하며, 목록은 `video/src/text/bundled-fonts.json`에 있습니다.
+- [Google Fonts](https://github.com/google/fonts)의 한글 글꼴 23종 · SIL OFL 1.1. 영상 편집 탭의 글꼴. 빌드할 때 정해진 판을 받아 해시를 확인하며, 목록은 `video/src/text/bundled-fonts.json`에 있습니다. 목록을 바꾸면 `node build/font-names.mjs`로 글꼴 목록의 이름 그림(`video/public/font-names.webp`)을 다시 만듭니다.
 - [electron-builder](https://github.com/electron-userland/electron-builder) · MIT. Windows 설치본 패키징과 자동 업데이트.
 - [Pretendard](https://github.com/orioncactus/pretendard) · SIL OFL 1.1. 시작 화면과 탭 막대 글꼴. 라이선스 전문은 `ui/Pretendard-OFL.txt`에 있습니다.

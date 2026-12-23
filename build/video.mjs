@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { cp, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { addFonts } from './fonts.mjs';
@@ -53,7 +53,9 @@ async function licenseText(inputs, fontLicenses) {
 }
 
 // 편집기를 target 폴더에 만듭니다. 앱은 이 폴더를 genoffice-app://video/ 주소로 엽니다.
-export async function buildVideo(target) {
+export async function buildVideo(folder) {
+  // esbuild는 상대 경로를 video 폴더에서, 파일 복사는 현재 폴더에서 찾으므로 미리 맞춥니다.
+  const target = resolve(folder);
   if (!await exists(join(root, 'node_modules', '@tailwindcss', 'cli'))) installPackages();
   await mkdir(target, { recursive: true });
   const { metafile } = await build({
@@ -91,23 +93,24 @@ export async function buildVideo(target) {
 
 // 아래 세 함수는 문자열로 바뀌어 앱의 메인 프로세스 코드에 들어갑니다. 바깥 변수를 쓰지 않습니다.
 export async function requestVideoClose(contents, window, dialog) {
+  // 대답이 없으면 저장했는지 알 수 없으므로 저장하지 못한 것으로 보고 묻습니다.
   const finish = (force) => Promise.race([
     contents.executeJavaScript(`window.videoTab?.finish(${force})`),
-    new Promise((done) => setTimeout(done, 8000)),
+    new Promise((done) => setTimeout(done, 8000, 'unsaved')),
   ]).catch(() => undefined);
-  if (contents.isDestroyed() || contents.isCrashed() || await finish(false) !== 'exporting') return true;
-  const { response } = await dialog.showMessageBox(window, {
-    type: 'question',
-    message: '영상을 내보내는 중입니다.',
-    detail: '지금 닫으면 내보내기가 중단되고 영상 파일이 만들어지지 않습니다. 편집한 내용은 저장됩니다.',
-    buttons: ['계속 내보내기', '중단하고 닫기'],
-    defaultId: 0,
-    cancelId: 0,
-    noLink: true,
-  });
-  if (response === 0) return false;
-  await finish(true);
-  return true;
+  const ask = async (type, message, detail, buttons) => {
+    const { response } = await dialog.showMessageBox(window, { type, message, detail, buttons, defaultId: 0, cancelId: 0, noLink: true });
+    return response === 1;
+  };
+  if (contents.isDestroyed() || contents.isCrashed()) return true;
+  let state = await finish(false);
+  if (state === 'exporting') {
+    if (!await ask('question', '영상을 내보내는 중입니다.',
+      '지금 닫으면 내보내기가 중단되고 영상 파일이 만들어지지 않습니다. 편집한 내용은 저장됩니다.', ['계속 내보내기', '중단하고 닫기'])) return false;
+    state = await finish(true);
+  }
+  return state !== 'unsaved' || ask('warning', '편집한 내용을 저장하지 못했습니다.',
+    '지금 닫으면 마지막으로 저장한 뒤에 바꾼 내용이 사라집니다. 디스크에 빈 공간이 있는지 확인한 뒤 다시 닫아 보세요.', ['닫지 않기', '저장하지 않고 닫기']);
 }
 
 export function patchVideoMain(source) {

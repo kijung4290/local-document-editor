@@ -36,8 +36,10 @@ app.on('web-contents-created', (_, contents) => {
     if (main) return;
     const frame = webFrameMain.fromId(processId, routingId);
     if (!frame?.url.startsWith('genoffice-app://hwp/studio/')) return;
-    void frame.executeJavaScript(`{
+    // 읽기가 끝났다는 알림이 되풀이돼도 스타일은 하나만 둡니다.
+    void frame.executeJavaScript(`if (!document.getElementById('park-editor-css')) {
       const style = document.createElement('style');
+      style.id = 'park-editor-css';
       style.textContent = ${JSON.stringify(colors)};
       document.head.append(style);
     }`).catch(() => {});

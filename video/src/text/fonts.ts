@@ -1,9 +1,10 @@
 import { fonts } from "./bundled-fonts.json";
 
 /** 앱에 든 무료 글꼴. 모두 SIL 오픈 폰트 라이선스 1.1 이라 영상, 인쇄, 상업용으로 자유롭게 쓸 수 있습니다. */
-export const BUNDLED_FONTS: { group: string; family: string; name: string }[] = [
+export const BUNDLED_FONTS: { group: string; family: string; name: string; picture?: number }[] = [
 	{ group: "고딕", family: "Pretendard", name: "프리텐다드" },
-	...fonts.map(({ group, family, name }) => ({ group, family, name })),
+	// picture는 이름을 그 글꼴로 그려 둔 그림(font-names.webp)에서 몇 번째 줄인지입니다.
+	...fonts.map(({ group, family, name }, picture) => ({ group, family, name, picture })),
 ];
 
 let registered = false;
