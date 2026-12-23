@@ -29,6 +29,7 @@ export function TextEditOverlay({
 }) {
 	const editor = useEditor();
 	const viewport = usePreviewViewport();
+	const currentTime = useEditor((e) => e.playback.getCurrentTime());
 	const divRef = useRef<HTMLDivElement>(null);
 
 	useEffect(() => {
@@ -67,7 +68,6 @@ export function TextEditOverlay({
 
 	if (!canvasSize) return null;
 
-	const currentTime = editor.playback.getCurrentTime();
 	const localTime = getElementLocalTime({
 		timelineTime: currentTime,
 		elementStartTime: element.startTime,

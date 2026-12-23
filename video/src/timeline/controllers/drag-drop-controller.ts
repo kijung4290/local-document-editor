@@ -46,6 +46,7 @@ export interface DragDropConfig {
 	getContainerEl: () => HTMLDivElement | null;
 	getHeaderEl: () => HTMLElement | null;
 	getTracksScrollEl: () => HTMLDivElement | null;
+	getExtraHeight: (trackIndex: number) => number;
 	getActiveProjectFps: () => FrameRate | null;
 	getActiveProjectId: () => string | null;
 	getSceneTracks: () => SceneTracks;
@@ -231,7 +232,13 @@ export class DragDropController {
 			pixelsPerSecond: BASE_TIMELINE_PIXELS_PER_SECOND,
 			zoomLevel: this.config.zoomLevel,
 			targetElementTypes,
+			getExtraHeight: this.config.getExtraHeight,
 		});
+		// 템플릿은 조각이 여러 줄이라 어디에 놓아도 맨 위에 들어갑니다.
+		if (dragData.type === "template") {
+			target.trackIndex = 0;
+			target.isNewTrack = true;
+		}
 
 		const fps = this.config.getActiveProjectFps();
 		target.xPosition = fps
@@ -384,7 +391,7 @@ export class DragDropController {
 				const preset = findPreset(dragData.id);
 				if (!preset) return;
 				if (target.targetElement) applyPreset(preset, target.targetElement);
-				else if (preset.effects.length > 0) addAdjustmentLayer({ startTime: target.xPosition, preset });
+				else if (preset.effects.length > 0) addAdjustmentLayer({ startTime: target.xPosition, preset }, (element) => this.insertAtTarget({ element, target, trackType: "effect" }));
 				else toast.error("움직임 프리셋은 클립 위에 놓아 주세요.");
 				return;
 			}
@@ -497,13 +504,14 @@ export class DragDropController {
 			return;
 		}
 
-		// 모자이크는 여러 개가 겹칠 수 있어, 자리가 없으면 새 줄에 놓습니다.
+		const insert = (element: CreateTimelineElement) =>
+			this.insertAtTarget({ element, target, trackType: "effect" });
 		if (hasArea(dragData.effectType)) {
-			addEffectLayer(dragData.effectType, target.xPosition);
+			addEffectLayer(dragData.effectType, target.xPosition, insert);
 			return;
 		}
 
-		addAdjustmentLayer({ startTime: target.xPosition, effectType: dragData.effectType });
+		addAdjustmentLayer({ startTime: target.xPosition, effectType: dragData.effectType }, insert);
 	}
 
 	private async executeFileDrop({
@@ -522,6 +530,7 @@ export class DragDropController {
 			filesCount: files.length,
 			promise: async () => {
 				const processedAssets = await processMediaAssets({ files });
+				const assetNames: string[] = [];
 
 				// Sequential on purpose: each iteration reads getSceneTracks()
 				// to decide placement (reuse empty main vs new track) and that
@@ -532,6 +541,7 @@ export class DragDropController {
 						asset,
 					});
 					if (!createdAsset) continue;
+					assetNames.push(createdAsset.name);
 
 					const duration = toElementDurationTicks({
 						seconds: createdAsset.duration,
@@ -572,6 +582,7 @@ export class DragDropController {
 						elementDuration: duration,
 						pixelsPerSecond: BASE_TIMELINE_PIXELS_PER_SECOND,
 						zoomLevel: this.config.zoomLevel,
+						getExtraHeight: this.config.getExtraHeight,
 					});
 
 					const trackType: TrackType =
@@ -589,10 +600,7 @@ export class DragDropController {
 					});
 				}
 
-				return {
-					uploadedCount: processedAssets.length,
-					assetNames: processedAssets.map((asset) => asset.name),
-				};
+				return { uploadedCount: assetNames.length, assetNames };
 			},
 		});
 	}

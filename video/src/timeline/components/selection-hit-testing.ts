@@ -82,6 +82,7 @@ export function resolveTimelineElementIntersections({
 	zoomLevel,
 	startPos,
 	currentPos,
+	getExtraHeight,
 }: {
 	container: HTMLElement;
 	scrollContainer: HTMLDivElement | null;
@@ -89,6 +90,7 @@ export function resolveTimelineElementIntersections({
 	zoomLevel: number;
 	startPos: { x: number; y: number };
 	currentPos: { x: number; y: number };
+	getExtraHeight?: (trackIndex: number) => number;
 }): TimelineElementRef[] {
 	const selectionRectangle = getSelectionRectangleInContent({
 		container,
@@ -102,6 +104,7 @@ export function resolveTimelineElementIntersections({
 		const trackTop = getCumulativeHeightBefore({
 			tracks,
 			trackIndex,
+			getExtraHeight,
 		});
 		const trackHeight = getTrackHeight({ type: track.type });
 		const elementTop = TIMELINE_CONTENT_TOP_PADDING_PX + trackTop;

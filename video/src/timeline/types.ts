@@ -308,6 +308,8 @@ export interface ComputeDropTargetParams {
 	startTimeOverride?: MediaTime;
 	excludeElementId?: string;
 	targetElementTypes?: string[];
+	/** 키프레임을 펼친 트랙이 더 차지하는 높이 */
+	getExtraHeight?: (trackIndex: number) => number;
 }
 
 export interface ClipboardItem {

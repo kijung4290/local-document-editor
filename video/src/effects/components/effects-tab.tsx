@@ -289,7 +289,7 @@ function KeyframedEffectParam({
 		localTime,
 		isPlayheadWithinElementRange,
 		resolvedValue: value,
-		buildBaseUpdates: ({ value: next }) => element.type === "effect" ? { params: { ...element.params, [param.key]: next } } : ({
+		buildBaseUpdates: ({ value: next }) => element.type === "effect" && !element.effects ? { params: { ...element.params, [param.key]: next } } : ({
 			effects: (element.effects ?? []).map((item) => (item.id === effect.id ? { ...item, params: { ...item.params, [param.key]: next } } : item)),
 		}),
 	});

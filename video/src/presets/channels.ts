@@ -32,15 +32,15 @@ export function scaleValues(channel: ScalarAnimationChannel, factor: number, shi
 	};
 }
 
-/** 위치가 키프레임으로 움직이는 조각을 옮길 때, 움직임 전체를 같은 만큼 옮깁니다. */
-export function shiftPosition(animations: ElementAnimations | undefined, dx: number, dy: number): ElementAnimations | undefined {
-	const shifted: ElementAnimations = { ...animations };
-	for (const [path, delta] of [["transform.positionX", dx], ["transform.positionY", dy]] as const) {
-		const data = animations?.[path];
-		if (data && isLeafChannelData(data) && isScalarChannel(data)) shifted[path] = scaleValues(data, 1, delta);
-	}
-	return animations && shifted;
+/** 한 값에 걸린 키프레임을 모두 `value * factor + shift` 로 바꿉니다. 키프레임이 없으면 그대로 둡니다. */
+export function changeKeys(animations: ElementAnimations | undefined, path: string, factor: number, shift: number): ElementAnimations | undefined {
+	const data = animations?.[path];
+	return data && isLeafChannelData(data) && isScalarChannel(data) ? { ...animations, [path]: scaleValues(data, factor, shift) } : animations;
 }
+
+/** 위치가 키프레임으로 움직이는 조각을 옮길 때, 움직임 전체를 같은 만큼 옮깁니다. */
+export const shiftPosition = (animations: ElementAnimations | undefined, dx: number, dy: number): ElementAnimations | undefined =>
+	changeKeys(changeKeys(animations, "transform.positionX", 1, dx), "transform.positionY", 1, dy);
 
 /** 이미 있는 움직임에 새 움직임을 끼워 넣습니다. 같은 시간대의 옛 키프레임은 새것으로 바뀝니다. */
 export function mergeKeys(current: ChannelData | undefined, added: ScalarAnimationChannel): ScalarAnimationChannel {

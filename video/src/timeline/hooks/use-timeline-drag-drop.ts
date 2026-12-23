@@ -11,6 +11,7 @@ interface UseTimelineDragDropProps {
 	headerRef?: RefObject<HTMLElement | null>;
 	tracksScrollRef?: RefObject<HTMLDivElement | null>;
 	zoomLevel: number;
+	getTrackExpansionHeight: (trackIndex: number) => number;
 }
 
 export function useTimelineDragDrop({
@@ -18,6 +19,7 @@ export function useTimelineDragDrop({
 	headerRef,
 	tracksScrollRef,
 	zoomLevel,
+	getTrackExpansionHeight,
 }: UseTimelineDragDropProps) {
 	const editor = useEditor();
 
@@ -26,6 +28,7 @@ export function useTimelineDragDrop({
 		getContainerEl: () => containerRef.current,
 		getHeaderEl: () => headerRef?.current ?? null,
 		getTracksScrollEl: () => tracksScrollRef?.current ?? null,
+		getExtraHeight: getTrackExpansionHeight,
 		getActiveProjectFps: () => editor.project.getActive()?.settings.fps ?? null,
 		getActiveProjectId: () =>
 			editor.project.getActiveOrNull()?.metadata.id ?? null,

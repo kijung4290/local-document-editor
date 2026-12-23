@@ -29,6 +29,13 @@ const KEY_NAMES: Record<string, string> = {
 
 export const formatShortcut = (key: string): string[] => key.split("+").map((part) => KEY_NAMES[part] ?? part.toUpperCase());
 
+/** "자르기", "ctrl", "Ctrl + K" 처럼 동작 이름이나 키 이름의 앞부분으로 찾습니다. 키를 여러 개 적으면 모두 들어 있어야 합니다. */
+export function matchesShortcut({ description, keys }: Pick<KeyboardShortcut, "description" | "keys">, query: string): boolean {
+	const word = query.trim().toLowerCase();
+	const parts = word.split(/[\s+]+/).filter(Boolean);
+	return description.toLowerCase().includes(word) || (parts.length > 0 && keys.some((key) => parts.every((part) => key.some((name) => name.toLowerCase().startsWith(part)))));
+}
+
 export const CATEGORY_NAMES: Record<TActionCategory, string> = {
 	editing: "편집",
 	selection: "고르기",

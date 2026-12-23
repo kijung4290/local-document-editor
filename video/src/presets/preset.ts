@@ -57,7 +57,8 @@ const readNumber = (element: TimelineElement, path: MotionPath): number => {
 	return typeof value === "number" ? value : isRatio(path) ? 1 : 0;
 };
 
-const effectsOf = (element: TimelineElement): Effect[] =>
+/** 조각에 걸린 효과들. 효과 하나짜리 옛 조각도 목록으로 돌려줍니다. */
+export const effectsOf = (element: TimelineElement): Effect[] =>
 	element.type === "effect" ? getLayerEffects(element) : isVisualElement(element) ? (element.effects ?? []) : [];
 
 /** 효과에 딸린 키프레임만 고릅니다. */
@@ -136,7 +137,7 @@ export function buildPresetPatch({ element, preset, canvas }: { element: Timelin
 
 export const hasMotionPreset = (preset: Preset): boolean => MOTION_PATHS.some((path) => preset.animations[path]);
 
-const withoutEffectKeys = (animations: ElementAnimations | undefined, effectId: string): ElementAnimations =>
+export const withoutEffectKeys = (animations: ElementAnimations | undefined, effectId: string): ElementAnimations =>
 	Object.fromEntries(Object.entries(animations ?? {}).filter(([path]) => parseEffectParamPath({ propertyPath: path })?.effectId !== effectId));
 
 /** 효과 하나를 처음 값으로 되돌립니다. */

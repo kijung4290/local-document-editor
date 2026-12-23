@@ -70,7 +70,8 @@ export function SpeedTab({
 	});
 	const isPitchPreserveAvailable = canMaintainPitch({ rate });
 	const maintainPitch = element.retime?.maintainPitch ?? false;
-	const pendingRateRef = useRef(rate);
+	// 값을 바꾸는 동안에만 들어 있습니다. 칸을 눌렀다 떠나기만 하면 확정할 것이 없습니다.
+	const pendingRateRef = useRef<number | null>(null);
 
 	const commitRetime = ({
 		rate: nextRate,
@@ -104,7 +105,9 @@ export function SpeedTab({
 			});
 		},
 		onCommit: () => {
+			if (pendingRateRef.current === null) return;
 			commitRetime({ rate: pendingRateRef.current, maintainPitch });
+			pendingRateRef.current = null;
 		},
 	});
 
@@ -125,10 +128,7 @@ export function SpeedTab({
 								{ from: 1, to: 5, pixelsPerUnit: 48 },
 							]}
 							scrubClamp={{ min: MIN_RETIME_RATE, max: MAX_RETIME_RATE }}
-							onFocus={() => {
-								pendingRateRef.current = rate;
-								speedDraft.onFocus();
-							}}
+							onFocus={speedDraft.onFocus}
 							onChange={speedDraft.onChange}
 							onBlur={speedDraft.onBlur}
 							onScrub={speedDraft.scrubTo}

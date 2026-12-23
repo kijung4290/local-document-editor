@@ -18,6 +18,7 @@ interface UseElementInteractionProps {
 	tracksScrollRef: RefObject<HTMLDivElement | null>;
 	headerRef?: RefObject<HTMLElement | null>;
 	snappingEnabled: boolean;
+	getTrackExpansionHeight: (trackIndex: number) => number;
 	onSnapPointChange?: (snapPoint: SnapPoint | null) => void;
 }
 
@@ -27,6 +28,7 @@ export function useElementInteraction({
 	tracksScrollRef,
 	headerRef,
 	snappingEnabled,
+	getTrackExpansionHeight,
 	onSnapPointChange,
 }: UseElementInteractionProps) {
 	const editor = useEditor();
@@ -39,6 +41,7 @@ export function useElementInteraction({
 			getTracksScrollEl: () => tracksScrollRef.current,
 			getTracksContainerEl: () => tracksContainerRef.current,
 			getHeaderEl: () => headerRef?.current ?? null,
+			getExtraHeight: getTrackExpansionHeight,
 		},
 		input: {
 			isShiftHeld: () => isShiftHeldRef.current,
@@ -48,11 +51,11 @@ export function useElementInteraction({
 			getActiveFps: () => editor.project.getActive()?.settings.fps ?? null,
 		},
 		selection: {
-			getSelected: () => selection.selectedElements,
+			getSelected: () => editor.selection.getSelectedElements(),
 			isSelected: selection.isElementSelected,
 			select: selection.selectElement,
-			selectOne: (ref) =>
-				editor.selection.setSelectedElements({ elements: [ref] }),
+			setSelected: (refs) =>
+				editor.selection.setSelectedElements({ elements: [...refs] }),
 			withGroup: (ref) => expandGroups([ref]),
 			handleClick: selection.handleElementClick,
 			clearKeyframeSelection: () => editor.selection.clearKeyframeSelection(),

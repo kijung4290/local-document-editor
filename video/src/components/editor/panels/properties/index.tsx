@@ -9,6 +9,7 @@ import {
 	TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useEditor } from "@/editor/use-editor";
+import { findTrackInSceneTracks } from "@/timeline";
 import { useElementSelection } from "@/timeline/hooks/element/use-element-selection";
 import { usePropertiesStore } from "./stores/properties-store";
 import { getPropertiesConfig } from "./registry";
@@ -17,9 +18,9 @@ import { EmptyView } from "./empty-view";
 import { SelectionPanel } from "@/templates/selection-panel";
 
 export function PropertiesPanel() {
-	const editor = useEditor();
-	useEditor((e) => e.scenes.getActiveSceneOrNull());
-	useEditor((e) => e.media.getAssets());
+	// 글자를 치거나 값을 끄는 동안의 값은 확정 전이라 미리보기 트랙에만 있습니다.
+	const tracks = useEditor((e) => e.timeline.getPreviewTracks());
+	const mediaAssets = useEditor((e) => e.media.getAssets());
 	const { selectedElements } = useElementSelection();
 	const { activeTabPerType, setActiveTab } = usePropertiesStore();
 
@@ -39,16 +40,12 @@ export function PropertiesPanel() {
 		);
 	}
 
-	const mediaAssets = editor.media.getAssets();
+	const [{ trackId, elementId }] = selectedElements;
+	const track = tracks && findTrackInSceneTracks({ tracks, trackId });
+	const element = track?.elements.find((item) => item.id === elementId);
 
-	const elementsWithTracks = editor.timeline.getElementsWithTracks({
-		elements: selectedElements,
-	});
-	const elementWithTrack = elementsWithTracks[0];
+	if (!track || !element) return null;
 
-	if (!elementWithTrack) return null;
-
-	const { element, track } = elementWithTrack;
 	const config = getPropertiesConfig({ element, mediaAssets });
 	const visibleTabs = config.tabs;
 

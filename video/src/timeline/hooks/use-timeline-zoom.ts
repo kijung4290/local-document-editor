@@ -1,5 +1,4 @@
 import {
-	type WheelEvent as ReactWheelEvent,
 	type RefObject,
 	useEffect,
 	useLayoutEffect,
@@ -28,7 +27,6 @@ interface UseTimelineZoomProps {
 interface UseTimelineZoomReturn {
 	zoomLevel: number;
 	setZoomLevel: (zoomLevel: number | ((prev: number) => number)) => void;
-	handleWheel: (event: ReactWheelEvent) => void;
 	saveScrollPosition: () => void;
 }
 
@@ -90,7 +88,6 @@ export function useTimelineZoom({
 	return {
 		zoomLevel,
 		setZoomLevel: controller.setZoomLevel,
-		handleWheel: controller.handleWheel,
 		saveScrollPosition: controller.saveScrollPosition,
 	};
 }

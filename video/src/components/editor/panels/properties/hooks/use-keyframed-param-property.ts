@@ -77,6 +77,10 @@ export function useKeyframedParamProperty({
 
 	const previewValue: KeyframedParamPropertyResult["onPreview"] = (value) => {
 		if (shouldUseAnimatedChannel) {
+			// 재생하면서 값을 끌어도 지나간 자리마다 키프레임이 남지 않게, 확정된 키프레임에 하나만 더합니다.
+			const [saved] = editor.timeline.getElementsWithTracks({
+				elements: [{ trackId, elementId }],
+			});
 			editor.timeline.previewElements({
 				updates: [
 					{
@@ -84,7 +88,7 @@ export function useKeyframedParamProperty({
 						elementId,
 						updates: {
 							animations: upsertPathKeyframe({
-								animations,
+								animations: saved?.element.animations,
 								propertyPath: resolvedPropertyPath,
 								time: localTime,
 								value,

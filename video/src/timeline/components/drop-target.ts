@@ -2,7 +2,7 @@ import type { TimelineTrack, TimelineElement } from "@/timeline";
 import type { ComputeDropTargetParams, DropTarget } from "@/timeline";
 import { resolveTrackPlacement } from "@/timeline/placement";
 import { TIMELINE_TRACK_GAP_PX } from "./layout";
-import { getTrackHeight } from "./track-layout";
+import { getCumulativeHeightBefore, getTrackHeight } from "./track-layout";
 import {
 	mediaTime,
 	type MediaTime,
@@ -47,33 +47,36 @@ function getTrackAtY({
 	mouseY,
 	tracks,
 	verticalDragDirection,
+	getExtraHeight,
 }: {
 	mouseY: number;
 	tracks: TimelineTrack[];
 	verticalDragDirection?: "up" | "down" | null;
-}): { trackIndex: number; relativeY: number } | null {
+	getExtraHeight?: (trackIndex: number) => number;
+}): { trackIndex: number; half: "above" | "below" } | null {
 	let cumulativeHeight = 0;
 
 	for (let i = 0; i < tracks.length; i++) {
-		const trackHeight = getTrackHeight({ type: tracks[i].type });
+		const trackHeight =
+			getTrackHeight({ type: tracks[i].type }) + (getExtraHeight?.(i) ?? 0);
 		const trackTop = cumulativeHeight;
 		const trackBottom = trackTop + trackHeight;
 
 		if (mouseY >= trackTop && mouseY < trackBottom) {
 			return {
 				trackIndex: i,
-				relativeY: mouseY - trackTop,
+				half: mouseY < trackTop + trackHeight / 2 ? "above" : "below",
 			};
 		}
 
-		if (i < tracks.length - 1 && verticalDragDirection) {
+		if (i < tracks.length - 1) {
 			const gapTop = trackBottom;
 			const gapBottom = gapTop + TIMELINE_TRACK_GAP_PX;
 			if (mouseY >= gapTop && mouseY < gapBottom) {
-				const isDraggingUp = verticalDragDirection === "up";
+				const isDraggingDown = verticalDragDirection === "down";
 				return {
-					trackIndex: isDraggingUp ? i : i + 1,
-					relativeY: isDraggingUp ? trackHeight - 1 : 0,
+					trackIndex: isDraggingDown ? i + 1 : i,
+					half: isDraggingDown ? "above" : "below",
 				};
 			}
 		}
@@ -85,6 +88,7 @@ function getTrackAtY({
 }
 
 const EMPTY_TARGET_ELEMENT = null;
+const NEW_TRACK_LINE_PX = 2;
 
 function fallbackNewTrackDropTarget({
 	xPosition,
@@ -114,6 +118,7 @@ export function computeDropTarget({
 	startTimeOverride,
 	excludeElementId,
 	targetElementTypes,
+	getExtraHeight,
 }: ComputeDropTargetParams): DropTarget {
 	const orderedTracks = [...tracks.overlay, tracks.main, ...tracks.audio];
 	const mainTrackIndex = tracks.overlay.length;
@@ -160,6 +165,7 @@ export function computeDropTarget({
 		mouseY,
 		tracks: orderedTracks,
 		verticalDragDirection,
+		getExtraHeight,
 	});
 
 	if (!trackAtMouse) {
@@ -191,8 +197,7 @@ export function computeDropTarget({
 		};
 	}
 
-	const { trackIndex, relativeY } = trackAtMouse;
-	const track = orderedTracks[trackIndex];
+	const { trackIndex, half } = trackAtMouse;
 
 	if (targetElementTypes && targetElementTypes.length > 0) {
 		const targetElement = findElementAtPosition({
@@ -214,7 +219,6 @@ export function computeDropTarget({
 		}
 	}
 
-	const trackHeight = getTrackHeight({ type: track.type });
 	const placementResult = resolveTrackPlacement({
 		tracks,
 		elementType,
@@ -222,7 +226,7 @@ export function computeDropTarget({
 		strategy: {
 			type: "preferIndex",
 			trackIndex,
-			hoverDirection: relativeY < trackHeight / 2 ? "above" : "below",
+			hoverDirection: half,
 			verticalDragDirection,
 		},
 	});
@@ -254,22 +258,28 @@ export function computeDropTarget({
 	};
 }
 
-export function getDropLineY({
+/** 놓일 자리. 새 트랙이 생기면 트랙 사이의 선으로, 있던 트랙에 들어가면 그 트랙의 높이로 알려 줍니다. */
+export function getDropLine({
 	dropTarget,
 	tracks,
+	getExtraHeight,
 }: {
 	dropTarget: DropTarget;
 	tracks: TimelineTrack[];
-}): number {
-	const safeTrackIndex = Math.min(
+	getExtraHeight?: (trackIndex: number) => number;
+}): { top: number; height: number } {
+	const trackIndex = Math.min(
 		Math.max(dropTarget.trackIndex, 0),
 		tracks.length,
 	);
-	let y = 0;
-
-	for (let i = 0; i < safeTrackIndex; i++) {
-		y += getTrackHeight({ type: tracks[i].type }) + TIMELINE_TRACK_GAP_PX;
-	}
-
-	return y;
+	const top = getCumulativeHeightBefore({ tracks, trackIndex, getExtraHeight });
+	const track = tracks[trackIndex];
+	return {
+		top,
+		height:
+			dropTarget.isNewTrack || !track
+				? NEW_TRACK_LINE_PX
+				: getTrackHeight({ type: track.type }) +
+					(getExtraHeight?.(trackIndex) ?? 0),
+	};
 }

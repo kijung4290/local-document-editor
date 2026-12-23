@@ -1,5 +1,5 @@
 import { EditorCore } from "@/core";
-import type { ElementGroup, ElementRef, SceneTracks, TimelineElement } from "@/timeline";
+import type { ElementGroup, ElementRef, SceneTracks, TimelineElement, TimelineTrack } from "@/timeline";
 
 const flat = (tracks: SceneTracks) => [...tracks.overlay, tracks.main, ...tracks.audio].flatMap((track) => (track.elements as TimelineElement[]).map((element) => ({ trackId: track.id, element })));
 
@@ -30,6 +30,15 @@ export function createGroupRenamer() {
 		ids.set(element.group.id, id);
 		return { ...element, group: { ...element.group, id } };
 	};
+}
+
+/** 지우거나 하나만 복사해 혼자 남은 조각은 묶음이 아니므로 이름표를 뗍니다. */
+export function dropLoneGroups(tracks: SceneTracks): SceneTracks {
+	const counts = new Map<string, number>();
+	for (const { element } of flat(tracks)) if (element.group) counts.set(element.group.id, (counts.get(element.group.id) ?? 0) + 1);
+	if (![...counts.values()].includes(1)) return tracks;
+	const clean = <T extends TimelineTrack>(track: T): T => ({ ...track, elements: (track.elements as TimelineElement[]).map((element) => (element.group && counts.get(element.group.id) === 1 ? { ...element, group: undefined } : element)) });
+	return { overlay: tracks.overlay.map(clean), main: clean(tracks.main), audio: tracks.audio.map(clean) };
 }
 
 function setGroup(group: ElementGroup | undefined): void {

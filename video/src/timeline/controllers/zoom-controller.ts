@@ -1,4 +1,3 @@
-import type { WheelEvent as ReactWheelEvent } from "react";
 import { TIMELINE_ZOOM_ANCHOR_PLAYHEAD_THRESHOLD } from "@/timeline/components/interaction";
 import { timelineTimeToPixels } from "@/timeline/pixel-utils";
 import { TIMELINE_ZOOM_MAX } from "@/timeline/scale";
@@ -61,7 +60,6 @@ export class ZoomController {
 		this.hasInitialized = deps.initialZoom !== undefined;
 
 		this.setZoomLevel = this.setZoomLevel.bind(this);
-		this.handleWheel = this.handleWheel.bind(this);
 		this.saveScrollPosition = this.saveScrollPosition.bind(this);
 	}
 
@@ -103,25 +101,6 @@ export class ZoomController {
 
 		this.zoomLevelValue = nextZoom;
 		this.notify();
-	}
-
-	handleWheel(event: ReactWheelEvent): void {
-		const isZoomGesture = event.ctrlKey || event.metaKey;
-		const isHorizontalScrollGesture =
-			event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY);
-
-		if (isHorizontalScrollGesture) {
-			return;
-		}
-
-		if (isZoomGesture) {
-			const normalizedDelta =
-				event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY;
-			const cappedDelta =
-				Math.sign(normalizedDelta) * Math.min(Math.abs(normalizedDelta), 30);
-			const zoomFactor = Math.exp(-cappedDelta / 300);
-			this.setZoomLevel((prev) => prev * zoomFactor);
-		}
 	}
 
 	reconcileInitialAndMinZoom({
@@ -207,11 +186,8 @@ export class ZoomController {
 
 		this.previousZoom = zoomLevel;
 
-		this.config.setTimelineViewState({
-			zoomLevel,
-			scrollLeft: scrollElement.scrollLeft,
-			playheadTime,
-		});
+		// 보기 상태를 바꾸면 프로젝트를 보는 창이 모두 다시 그려집니다. 확대가 멈춘 뒤 한 번만 저장합니다.
+		this.saveScrollPosition();
 	}
 
 	saveScrollPosition(): void {

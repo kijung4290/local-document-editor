@@ -1,11 +1,17 @@
 "use client";
 
 import { useElementSelection } from "@/timeline/hooks/element/use-element-selection";
+import { useMemo } from "react";
+import { findTransitionSpans } from "@/code-effects/transitions";
+import { useEditor } from "@/editor/use-editor";
 import { TimelineElement } from "./timeline-element";
-import type { TimelineTrack } from "@/timeline";
+import { findTrackInSceneTracks, type TimelineTrack } from "@/timeline";
 import type { TimelineElement as TimelineElementType } from "@/timeline";
 import { TIMELINE_LAYERS } from "./layers";
 import type { ElementDragView } from "@/timeline";
+
+/** 끌지 않는 클립은 늘 같은 값을 받아, 다른 클립을 끄는 동안 다시 그려지지 않습니다. */
+const IDLE_DRAG_VIEW: ElementDragView = { kind: "idle" };
 
 interface TimelineTrackContentProps {
 	track: TimelineTrack;
@@ -45,7 +51,24 @@ export function TimelineTrackContent({
 	shouldIgnoreClick,
 	targetElementId = null,
 }: TimelineTrackContentProps) {
-	const { isElementSelected } = useElementSelection();
+	const { selectedElements } = useElementSelection();
+	const selectedIds = useMemo(
+		() => new Set(selectedElements.map((selected) => selected.elementId)),
+		[selectedElements],
+	);
+	const previewTrack = useEditor((e) => {
+		const tracks = e.timeline.getPreviewTracks();
+		return tracks && findTrackInSceneTracks({ tracks, trackId: track.id });
+	});
+	const previewElements = useMemo(
+		() =>
+			new Map(previewTrack?.elements.map((element) => [element.id, element])),
+		[previewTrack],
+	);
+	const transitionSpans = useMemo(
+		() => Map.groupBy(findTransitionSpans(track.elements), (span) => span.ownerId),
+		[track.elements],
+	);
 
 	return (
 		<div className="relative size-full">
@@ -81,28 +104,23 @@ export function TimelineTrackContent({
 					<div className="text-muted-foreground border-muted/30 pointer-events-none flex size-full items-center justify-center rounded-sm border-2 border-dashed text-xs" />
 				) : (
 					track.elements.map((element) => {
-						const isSelected = isElementSelected({
-							trackId: track.id,
-							elementId: element.id,
-						});
+						const isDragged =
+							dragView.kind === "dragging" &&
+							dragView.memberTimeOffsets.has(element.id);
 
 						return (
 							<TimelineElement
 								key={element.id}
 								element={element}
+								renderElement={previewElements.get(element.id) ?? element}
+								transitionSpans={transitionSpans.get(element.id)}
 								track={track}
 								zoomLevel={zoomLevel}
-								isSelected={isSelected}
-								onResizeStart={({ event, element, side }) =>
-									onResizeStart({ event, element, track, side })
-								}
-								onElementMouseDown={({ event, element }) =>
-									onElementMouseDown({ event, element, track })
-								}
-								onElementClick={({ event, element }) =>
-									onElementClick({ event, element, track })
-								}
-								dragView={dragView}
+								isSelected={selectedIds.has(element.id)}
+								onResizeStart={onResizeStart}
+								onElementMouseDown={onElementMouseDown}
+								onElementClick={onElementClick}
+								dragView={isDragged ? dragView : IDLE_DRAG_VIEW}
 								isDropTarget={element.id === targetElementId}
 							/>
 						);

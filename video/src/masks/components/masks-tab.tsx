@@ -143,7 +143,11 @@ export function MasksTab({ element, trackId }: MasksTabProps) {
 	const canvasSize = useEditor(
 		(e) => e.project.getActive().settings.canvasSize,
 	);
-	const masks = element.masks ?? [];
+	// 목록에 마우스를 올려 미리 보는 동안에는 아직 넣은 것이 아니므로 확정된 값으로 셉니다.
+	const [saved] = editor.timeline.getElementsWithTracks({
+		elements: [{ trackId, elementId: element.id }],
+	});
+	const masks = (saved?.element as MaskableElement | undefined)?.masks ?? [];
 	const renderMasks = renderElement.masks ?? masks;
 	const hasMask = masks.length > 0;
 	const { onPointerLeave, onOpenChange, markCommitted } = useMenuPreview();

@@ -21,6 +21,28 @@ const BAR_STEP = BAR_WIDTH + BAR_GAP;
 const WAVEFORM_BURN_COLOR = "rgba(255, 110, 20, 0.9)";
 export const WAVEFORM_GAIN_SAMPLE_COUNT = 200;
 
+/** 자리를 재고, 그릴 것이 있으면 그리는 함수를 돌려줍니다. */
+type MeasureWaveform = () => (() => void) | undefined;
+const waiting = new Set<MeasureWaveform>();
+let frame = 0;
+
+function drawWaiting() {
+	cancelAnimationFrame(frame);
+	frame = 0;
+	const jobs = [...waiting];
+	waiting.clear();
+	// 하나씩 재고 그리면 파형마다 화면 배치를 다시 계산합니다. 모두 잰 뒤에 모두 그립니다.
+	const draws = jobs.map((measure) => measure());
+	for (const draw of draws) draw?.();
+}
+
+/** 스크롤처럼 잦은 일은 다음 화면에 한 번만, 확대처럼 바로 맞아야 하는 일은 화면에 나오기 전에 그립니다. */
+function requestDraw(measure: MeasureWaveform, { now = false } = {}) {
+	waiting.add(measure);
+	if (now) queueMicrotask(drawWaiting);
+	else frame ||= requestAnimationFrame(drawWaiting);
+}
+
 function sampleGainAtClipTime({
 	samples,
 	clipTimeSec,
@@ -88,7 +110,7 @@ export function AudioWaveform({
 
 	const clearCanvas = useCallback(() => {
 		const canvas = canvasRef.current;
-		if (!canvas) {
+		if (!canvas || lastRenderSignatureRef.current === null) {
 			return;
 		}
 
@@ -100,22 +122,20 @@ export function AudioWaveform({
 		lastRenderSignatureRef.current = null;
 	}, []);
 
-	const drawVisible = useCallback(() => {
+	const drawVisible = useCallback((): (() => void) | undefined => {
 		const container = containerRef.current;
 		const canvas = canvasRef.current;
 		const summary = summaryRef.current;
 		const height = heightRef.current;
 
 		if (!container || !canvas || !summary || height <= 0) {
-			clearCanvas();
-			return;
+			return clearCanvas;
 		}
 
 		const containerRect = container.getBoundingClientRect();
 		const elementWidth = containerRect.width;
 		if (elementWidth <= 0) {
-			clearCanvas();
-			return;
+			return clearCanvas;
 		}
 
 		const scrollParent = scrollParentRef.current;
@@ -137,8 +157,7 @@ export function AudioWaveform({
 
 		const visibleWidth = clipRight - clipLeft;
 		if (visibleWidth <= 0) {
-			clearCanvas();
-			return;
+			return clearCanvas;
 		}
 
 		const {
@@ -180,93 +199,95 @@ export function AudioWaveform({
 		}
 		lastRenderSignatureRef.current = renderSignature;
 
-		canvas.width = canvasW;
-		canvas.height = canvasH;
-		canvas.style.width = `${visibleWidth}px`;
-		canvas.style.height = `${height}px`;
-		canvas.style.left = `${clipLeft}px`;
+		return () => {
+			canvas.width = canvasW;
+			canvas.height = canvasH;
+			canvas.style.width = `${visibleWidth}px`;
+			canvas.style.height = `${height}px`;
+			canvas.style.left = `${clipLeft}px`;
 
-		const backingScaleX = dpr;
-		const backingScaleY = canvasH / height;
+			const backingScaleX = dpr;
+			const backingScaleY = canvasH / height;
 
-		const sampleBuckets = buildWaveformSampleBuckets({
-			clipLeftPx: clipLeft,
-			clipRightPx: clipRight,
-			barCount,
-			pixelsPerSecond: pixelsPerSecondValue,
-			clipDurationSec: clipDurationSecValue,
-			sourceStartSec: sourceStartSecValue,
-			retime: retimeValue,
-			sampleRate: summary.sampleRate,
-			maxSampleExclusive: summary.totalSamples,
-			barStepPx: BAR_STEP,
-		});
-		const amplitudes = sampleSourceWaveformSummary({
-			summary,
-			buckets: sampleBuckets,
-		});
+			const sampleBuckets = buildWaveformSampleBuckets({
+				clipLeftPx: clipLeft,
+				clipRightPx: clipRight,
+				barCount,
+				pixelsPerSecond: pixelsPerSecondValue,
+				clipDurationSec: clipDurationSecValue,
+				sourceStartSec: sourceStartSecValue,
+				retime: retimeValue,
+				sampleRate: summary.sampleRate,
+				maxSampleExclusive: summary.totalSamples,
+				barStepPx: BAR_STEP,
+			});
+			const amplitudes = sampleSourceWaveformSummary({
+				summary,
+				buckets: sampleBuckets,
+			});
 
-		const ctx = canvas.getContext("2d");
-		if (!ctx) {
-			return;
-		}
-
-		ctx.setTransform(1, 0, 0, 1, 0, 0);
-		ctx.clearRect(0, 0, canvasW, canvasH);
-
-		const clipBottom = canvasH;
-
-		for (let i = 0; i < barCount; i++) {
-			const barCenterPx = clipLeft + i * BAR_STEP + BAR_WIDTH * 0.5;
-			const clipCenterSec = Math.max(
-				0,
-				Math.min(clipDurationSecValue, barCenterPx / pixelsPerSecondValue),
-			);
-			const gain =
-				gainSamplesValue != null
-					? sampleGainAtClipTime({
-							samples: gainSamplesValue,
-							clipTimeSec: clipCenterSec,
-							clipDurationSec: clipDurationSecValue,
-						})
-					: 1;
-			const amplitude = Math.max(0, amplitudes[i] ?? 0);
-			const outputAmplitude = amplitude * Math.max(0, gain);
-			const fraction = getBarFractionFromOutputAmplitude({ outputAmplitude });
-			const barH = fraction > 0 ? Math.max(1, fraction * height) : 0;
-			if (barH <= 0) {
-				continue;
+			const ctx = canvas.getContext("2d");
+			if (!ctx) {
+				return;
 			}
 
-			const barLeft = i * BAR_STEP;
-			const barRight = barLeft + BAR_WIDTH;
-			const deviceLeft = Math.round(barLeft * backingScaleX);
-			const deviceRight = Math.max(
-				deviceLeft + 1,
-				Math.round(barRight * backingScaleX),
-			);
-			const deviceTop = Math.round((height - barH) * backingScaleY);
-			const deviceHeight = Math.max(1, clipBottom - deviceTop);
+			ctx.setTransform(1, 0, 0, 1, 0, 0);
+			ctx.clearRect(0, 0, canvasW, canvasH);
 
-			ctx.fillStyle = colorValue;
-			ctx.fillRect(
-				deviceLeft,
-				deviceTop,
-				deviceRight - deviceLeft,
-				deviceHeight,
-			);
+			const clipBottom = canvasH;
 
-			if (outputAmplitude > 1) {
-				const burnHeight = Math.max(1, Math.round(BAR_WIDTH * backingScaleY));
-				ctx.fillStyle = burnColorValue;
+			for (let i = 0; i < barCount; i++) {
+				const barCenterPx = clipLeft + i * BAR_STEP + BAR_WIDTH * 0.5;
+				const clipCenterSec = Math.max(
+					0,
+					Math.min(clipDurationSecValue, barCenterPx / pixelsPerSecondValue),
+				);
+				const gain =
+					gainSamplesValue != null
+						? sampleGainAtClipTime({
+								samples: gainSamplesValue,
+								clipTimeSec: clipCenterSec,
+								clipDurationSec: clipDurationSecValue,
+							})
+						: 1;
+				const amplitude = Math.max(0, amplitudes[i] ?? 0);
+				const outputAmplitude = amplitude * Math.max(0, gain);
+				const fraction = getBarFractionFromOutputAmplitude({ outputAmplitude });
+				const barH = fraction > 0 ? Math.max(1, fraction * height) : 0;
+				if (barH <= 0) {
+					continue;
+				}
+
+				const barLeft = i * BAR_STEP;
+				const barRight = barLeft + BAR_WIDTH;
+				const deviceLeft = Math.round(barLeft * backingScaleX);
+				const deviceRight = Math.max(
+					deviceLeft + 1,
+					Math.round(barRight * backingScaleX),
+				);
+				const deviceTop = Math.round((height - barH) * backingScaleY);
+				const deviceHeight = Math.max(1, clipBottom - deviceTop);
+
+				ctx.fillStyle = colorValue;
 				ctx.fillRect(
 					deviceLeft,
 					deviceTop,
 					deviceRight - deviceLeft,
-					burnHeight,
+					deviceHeight,
 				);
+
+				if (outputAmplitude > 1) {
+					const burnHeight = Math.max(1, Math.round(BAR_WIDTH * backingScaleY));
+					ctx.fillStyle = burnColorValue;
+					ctx.fillRect(
+						deviceLeft,
+						deviceTop,
+						deviceRight - deviceLeft,
+						burnHeight,
+					);
+				}
 			}
-		}
+		};
 	}, [clearCanvas, waveformConfigRef]);
 
 	useEffect(() => {
@@ -286,7 +307,7 @@ export function AudioWaveform({
 					return;
 				}
 				summaryRef.current = summary;
-				drawVisible();
+				requestDraw(drawVisible);
 			})
 			.catch(() => {
 				// Waveform loading failed (e.g. corrupt file, unsupported format).
@@ -302,7 +323,7 @@ export function AudioWaveform({
 	}, [audioBuffer, audioUrl, clearCanvas, drawVisible, sourceFile, sourceKey]);
 
 	useLayoutEffect(() => {
-		drawVisible();
+		requestDraw(drawVisible, { now: true });
 	}, [
 		drawVisible,
 		gainSamples,
@@ -326,9 +347,7 @@ export function AudioWaveform({
 			return;
 		}
 
-		const handleScroll = () => {
-			drawVisible();
-		};
+		const handleScroll = () => requestDraw(drawVisible);
 		scrollParent.addEventListener("scroll", handleScroll, { passive: true });
 		return () => scrollParent.removeEventListener("scroll", handleScroll);
 	}, [drawVisible]);
@@ -336,7 +355,7 @@ export function AudioWaveform({
 	const onResize = useCallback(
 		(entry: ResizeObserverEntry) => {
 			heightRef.current = entry.contentRect.height;
-			drawVisible();
+			requestDraw(drawVisible);
 		},
 		[drawVisible],
 	);

@@ -17,13 +17,10 @@ import {
 	type SnapLine,
 } from "@/preview/preview-snap";
 import { isVisualElement } from "@/timeline/element-utils";
-import {
-	getElementLocalTime,
-	hasKeyframesForPath,
-	setChannel,
-} from "@/animation";
+import { getElementLocalTime } from "@/animation";
 import type { ElementAnimations } from "@/animation/types";
 import type { ParamValues } from "@/params";
+import { changeKeys } from "@/presets/channels";
 import { buildTransformFromParams, type Transform } from "@/rendering";
 import { resolveTransformAtTime } from "@/rendering/animation-values";
 import type {
@@ -54,8 +51,7 @@ interface CornerScaleSession extends CapturedPointerState {
 	readonly initialBoundsCy: number;
 	readonly baseWidth: number;
 	readonly baseHeight: number;
-	readonly shouldClearScaleAnimation: boolean;
-	readonly animationsWithoutScale: ElementAnimations | undefined;
+	readonly initialAnimations: ElementAnimations | undefined;
 }
 
 interface EdgeScaleSession extends CapturedPointerState {
@@ -70,8 +66,7 @@ interface EdgeScaleSession extends CapturedPointerState {
 	readonly baseWidth: number;
 	readonly baseHeight: number;
 	readonly rotationRad: number;
-	readonly shouldClearScaleAnimation: boolean;
-	readonly animationsWithoutScale: ElementAnimations | undefined;
+	readonly initialAnimations: ElementAnimations | undefined;
 }
 
 interface RotationSession extends CapturedPointerState {
@@ -80,6 +75,7 @@ interface RotationSession extends CapturedPointerState {
 	readonly elementId: string;
 	readonly initialTransform: Transform;
 	readonly initialParams: ParamValues;
+	readonly initialAnimations: ElementAnimations | undefined;
 	readonly initialAngle: number;
 	readonly initialBoundsCx: number;
 	readonly initialBoundsCy: number;
@@ -171,6 +167,12 @@ function clampScaleNonZero(scale: number): number {
 	return scale;
 }
 
+/** 커지는 움직임의 맨 앞처럼 지금 크기가 0이면 몇 배인지 셀 수 없어 그대로 둡니다. */
+function getScaleFactor({ from, to }: { from: number; to: number }): number {
+	const factor = clampScaleNonZero(to) / from;
+	return Number.isFinite(factor) ? factor : 1;
+}
+
 function getCornerDistance({
 	bounds,
 	corner,
@@ -212,70 +214,41 @@ function buildSelectedWithBounds({
 	);
 }
 
-function buildCornerScaleAnimationReset({
-	animations,
-}: {
-	animations: ElementAnimations | undefined;
-}): {
-	shouldClearScaleAnimation: boolean;
-	animationsWithoutScale: ElementAnimations | undefined;
-} {
-	const shouldClearScaleAnimation =
-		hasKeyframesForPath({
-			animations,
-			propertyPath: "transform.scaleX",
-		}) ||
-		hasKeyframesForPath({
-			animations,
-			propertyPath: "transform.scaleY",
-		});
+type HandlePath = "transform.scaleX" | "transform.scaleY" | "transform.rotate";
 
-	return {
-		shouldClearScaleAnimation,
-		animationsWithoutScale: shouldClearScaleAnimation
-			? setChannel({
-					animations: setChannel({
-						animations,
-						propertyPath: "transform.scaleX",
-						channel: undefined,
-					}),
-					propertyPath: "transform.scaleY",
-					channel: undefined,
-				})
-			: animations,
+/**
+ * 손잡이로 바꾼 만큼을 고정 값과 모든 키프레임에 똑같이 적용합니다.
+ * 지금 시각의 값만 바꾸면 키프레임에 가려 보이지 않고, 키프레임을 지우면 넣어 둔 움직임이 사라집니다.
+ */
+function changeTransform({
+	session,
+	changes,
+}: {
+	session: {
+		readonly initialParams: ParamValues;
+		readonly initialAnimations: ElementAnimations | undefined;
 	};
-}
-
-function buildEdgeScaleAnimationReset({
-	animations,
-	edge,
-}: {
-	animations: ElementAnimations | undefined;
-	edge: Edge;
-}): {
-	shouldClearScaleAnimation: boolean;
-	animationsWithoutScale: ElementAnimations | undefined;
-} {
-	const propertyPath =
-		edge === "right" || edge === "left"
-			? "transform.scaleX"
-			: "transform.scaleY";
-
-	const shouldClearScaleAnimation = hasKeyframesForPath({
-		animations,
-		propertyPath,
+	changes: readonly {
+		readonly path: HandlePath;
+		readonly factor?: number;
+		readonly shift?: number;
+	}[];
+}): Partial<TimelineElement> {
+	const { scaleX, scaleY, rotate } = buildTransformFromParams({
+		params: session.initialParams,
 	});
-
-	return {
-		shouldClearScaleAnimation,
-		animationsWithoutScale: shouldClearScaleAnimation
-			? setChannel({
-					animations,
-					propertyPath,
-					channel: undefined,
-				})
-			: animations,
+	const base = {
+		"transform.scaleX": scaleX,
+		"transform.scaleY": scaleY,
+		"transform.rotate": rotate,
 	};
+	const params: ParamValues = {};
+	let animations = session.initialAnimations;
+	for (const { path, factor = 1, shift = 0 } of changes) {
+		params[path] = base[path] * factor + shift;
+		animations = changeKeys(animations, path, factor, shift);
+	}
+	return { params, ...(animations && { animations }) };
 }
 
 export class TransformHandleController {
@@ -362,11 +335,6 @@ export class TransformHandleController {
 
 		event.stopPropagation();
 
-		const { shouldClearScaleAnimation, animationsWithoutScale } =
-			buildCornerScaleAnimationReset({
-				animations: context.element.animations,
-			});
-
 		this.session = {
 			kind: "corner-scale",
 			corner,
@@ -382,8 +350,7 @@ export class TransformHandleController {
 			initialBoundsCy: context.bounds.cy,
 			baseWidth: context.bounds.width / context.resolvedTransform.scaleX,
 			baseHeight: context.bounds.height / context.resolvedTransform.scaleY,
-			shouldClearScaleAnimation,
-			animationsWithoutScale,
+			initialAnimations: context.element.animations,
 			pointerId: event.pointerId,
 			captureTarget: this.capturePointer({
 				target: event.currentTarget as HTMLElement,
@@ -416,6 +383,7 @@ export class TransformHandleController {
 			elementId: context.elementId,
 			initialTransform: context.resolvedTransform,
 			initialParams: context.element.params,
+			initialAnimations: context.element.animations,
 			initialAngle,
 			initialBoundsCx: context.bounds.cx,
 			initialBoundsCy: context.bounds.cy,
@@ -441,12 +409,6 @@ export class TransformHandleController {
 
 		event.stopPropagation();
 
-		const { shouldClearScaleAnimation, animationsWithoutScale } =
-			buildEdgeScaleAnimationReset({
-				animations: context.element.animations,
-				edge,
-			});
-
 		this.session = {
 			kind: "edge-scale",
 			edge,
@@ -459,8 +421,7 @@ export class TransformHandleController {
 			baseWidth: context.bounds.width / context.resolvedTransform.scaleX,
 			baseHeight: context.bounds.height / context.resolvedTransform.scaleY,
 			rotationRad: (context.bounds.rotation * Math.PI) / 180,
-			shouldClearScaleAnimation,
-			animationsWithoutScale,
+			initialAnimations: context.element.animations,
 			pointerId: event.pointerId,
 			captureTarget: this.capturePointer({
 				target: event.currentTarget as HTMLElement,
@@ -616,23 +577,25 @@ export class TransformHandleController {
 			{
 				trackId: session.trackId,
 				elementId: session.elementId,
-				updates: {
-					params: buildParamsWithTransform({
-						params: session.initialParams,
-						transform: {
-							...session.initialTransform,
-							scaleX: clampScaleNonZero(
-								session.initialTransform.scaleX * snappedScale,
-							),
-							scaleY: clampScaleNonZero(
-								session.initialTransform.scaleY * snappedScale,
-							),
+				updates: changeTransform({
+					session,
+					changes: [
+						{
+							path: "transform.scaleX",
+							factor: getScaleFactor({
+								from: session.initialTransform.scaleX,
+								to: session.initialTransform.scaleX * snappedScale,
+							}),
 						},
-					}),
-					...(session.shouldClearScaleAnimation && {
-						animations: session.animationsWithoutScale,
-					}),
-				},
+						{
+							path: "transform.scaleY",
+							factor: getScaleFactor({
+								from: session.initialTransform.scaleY,
+								to: session.initialTransform.scaleY * snappedScale,
+							}),
+						},
+					],
+				}),
 			},
 		]);
 	}
@@ -702,33 +665,28 @@ export class TransformHandleController {
 					preferredEdges: getPreferredEdge({ edge: session.edge }),
 				});
 
-		const relevantSnap =
-			session.edge === "right" || session.edge === "left" ? xSnap : ySnap;
+		const isHorizontal = session.edge === "right" || session.edge === "left";
+		const relevantSnap = isHorizontal ? xSnap : ySnap;
 		this.deps.preview.onSnapLinesChange?.(relevantSnap.activeLines);
 
 		this.deps.timeline.previewElements([
 			{
 				trackId: session.trackId,
 				elementId: session.elementId,
-				updates: {
-					params: buildParamsWithTransform({
-						params: session.initialParams,
-						transform: {
-							...session.initialTransform,
-							scaleX:
-								session.edge === "right" || session.edge === "left"
-									? xSnap.snappedScale
-									: session.initialTransform.scaleX,
-							scaleY:
-								session.edge === "bottom"
-									? ySnap.snappedScale
+				updates: changeTransform({
+					session,
+					changes: [
+						{
+							path: isHorizontal ? "transform.scaleX" : "transform.scaleY",
+							factor: getScaleFactor({
+								from: isHorizontal
+									? session.initialTransform.scaleX
 									: session.initialTransform.scaleY,
+								to: relevantSnap.snappedScale,
+							}),
 						},
-					}),
-					...(session.shouldClearScaleAnimation && {
-						animations: session.animationsWithoutScale,
-					}),
-				},
+					],
+				}),
 			},
 		]);
 	}
@@ -756,33 +714,16 @@ export class TransformHandleController {
 			{
 				trackId: session.trackId,
 				elementId: session.elementId,
-				updates: {
-					params: buildParamsWithTransform({
-						params: session.initialParams,
-						transform: {
-							...session.initialTransform,
-							rotate: snappedRotation,
+				updates: changeTransform({
+					session,
+					changes: [
+						{
+							path: "transform.rotate",
+							shift: snappedRotation - session.initialTransform.rotate,
 						},
-					}),
-				},
+					],
+				}),
 			},
 		]);
 	}
-}
-
-function buildParamsWithTransform({
-	params,
-	transform,
-}: {
-	params: ParamValues;
-	transform: Transform;
-}): ParamValues {
-	return {
-		...params,
-		"transform.positionX": transform.position.x,
-		"transform.positionY": transform.position.y,
-		"transform.scaleX": transform.scaleX,
-		"transform.scaleY": transform.scaleY,
-		"transform.rotate": transform.rotate,
-	};
 }

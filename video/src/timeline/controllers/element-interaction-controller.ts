@@ -40,6 +40,7 @@ export interface ViewportAdapter {
 	getTracksScrollEl: () => HTMLDivElement | null;
 	getTracksContainerEl: () => HTMLDivElement | null;
 	getHeaderEl: () => HTMLElement | null;
+	getExtraHeight: (trackIndex: number) => number;
 }
 
 export interface InputAdapter {
@@ -55,8 +56,8 @@ export interface ElementSelectionApi {
 	getSelected: () => readonly ElementRef[];
 	isSelected: (ref: ElementRef) => boolean;
 	select: (ref: ElementRef) => void;
-	/** 묶음에서 한 조각만 고릅니다(Alt 를 누르고 클릭). */
-	selectOne: (ref: ElementRef) => void;
+	/** 묶음 전체로 넓히지 않고 준 조각만 고릅니다. */
+	setSelected: (refs: readonly ElementRef[]) => void;
 	/** 끌 때 함께 움직일 조각들 */
 	withGroup: (ref: ElementRef) => ElementRef[];
 	handleClick: (args: ElementRef & { isMultiKey: boolean }) => void;
@@ -247,6 +248,7 @@ function resolveDropTarget({
 		startTimeOverride: snappedTime,
 		excludeElementId: movingElement.id,
 		verticalDragDirection,
+		getExtraHeight: viewport.getExtraHeight,
 	});
 }
 
@@ -380,10 +382,11 @@ export class ElementInteractionController {
 			this.deps.selection.handleClick({ ...ref, isMultiKey: true });
 		}
 
-		const selectedElements = this.deps.selection.isSelected(ref)
-			? this.deps.selection.getSelected()
-			: event.altKey
-				? [ref]
+		// Alt 는 고른 묶음에서도 한 조각만 움직입니다.
+		const selectedElements = event.altKey
+			? [ref]
+			: this.deps.selection.isSelected(ref)
+				? this.deps.selection.getSelected()
 				: this.deps.selection.withGroup(ref);
 
 		this.session = {
@@ -425,7 +428,7 @@ export class ElementInteractionController {
 
 		const ref = { trackId: track.id, elementId: element.id };
 		if (event.altKey) {
-			this.deps.selection.selectOne(ref);
+			this.deps.selection.setSelected([ref]);
 			return;
 		}
 		if (
@@ -607,15 +610,9 @@ export class ElementInteractionController {
 			group: moveGroup,
 		});
 
-		// Ensure the anchor is selected before we render the drag — covers the
-		// case where the selection store hasn't committed the mousedown-time
-		// selection click yet.
-		const anchorRef = {
-			trackId: mousedown.trackId,
-			elementId: mousedown.elementId,
-		};
-		if (!this.deps.selection.isSelected(anchorRef)) {
-			this.deps.selection.select(anchorRef);
+		// 움직이는 조각과 고른 것으로 보이는 조각을 맞춥니다.
+		if (mousedown.selectedElements !== this.deps.selection.getSelected()) {
+			this.deps.selection.setSelected(mousedown.selectedElements);
 		}
 
 		const drag: DragProgress = {

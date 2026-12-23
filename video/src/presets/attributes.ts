@@ -7,7 +7,7 @@ import type { ParamValues } from "@/params";
 import { getBuiltInElementParams, getElementParam } from "@/params/registry";
 import type { ElementRef, TimelineElement } from "@/timeline";
 import { hasEffectStack, isMaskableElement, isVisualElement } from "@/timeline/element-utils";
-import { buildPresetPatch, capturePreset, fitToDuration, isMotionPath } from "./preset";
+import { buildPresetPatch, capturePreset, effectsOf, fitToDuration, isMotionPath } from "./preset";
 
 /** 화면에 떠 있는 대화상자. 타임라인, 속성, 단축키 어디서든 엽니다. */
 export type EditorDialog = { kind: "attributes" } | { kind: "template" } | { kind: "preset"; ref: ElementRef; effectId?: string };
@@ -44,7 +44,7 @@ function shares(key: AttributeKey, source: TimelineElement, target: TimelineElem
 	if (params) return params.some((param) => getElementParam({ element: source, key: param }) && getElementParam({ element: target, key: param }));
 	if (key === "masks") return isMaskableElement(source) && isMaskableElement(target) && (source.masks?.length ?? 0) > 0;
 	if (key === "transition") return isVisualElement(source) && isVisualElement(target) && Boolean(source.transitionIn || source.transitionOut);
-	return hasEffectStack(source) && (source.effects?.length ?? 0) > 0 && hasEffectStack(target);
+	return effectsOf(source).length > 0 && (target.type === "effect" || isVisualElement(target));
 }
 
 function readCopied(): TimelineElement | null {
@@ -64,7 +64,7 @@ export function listAttributes(): { key: AttributeKey; label: string }[] {
 	const targets = selectedClips().map(({ element }) => element);
 	return (Object.keys(LABELS) as AttributeKey[])
 		.filter((key) => targets.some((target) => shares(key, source, target)))
-		.map((key) => ({ key, label: key === "effects" && hasEffectStack(source) ? `효과 ${source.effects?.length ?? 0}개` : LABELS[key] }));
+		.map((key) => ({ key, label: key === "effects" ? `효과 ${effectsOf(source).length}개` : LABELS[key] }));
 }
 
 export function openAttributes(): void {
@@ -90,9 +90,9 @@ function buildAttributePatch(source: TimelineElement, target: TimelineElement, k
 	const usable = keys.filter((key) => shares(key, source, target));
 	if (usable.includes("masks") && isMaskableElement(source)) Object.assign(patch, { masks: structuredClone(source.masks) });
 	if (usable.includes("transition")) Object.assign(patch, structuredClone({ transitionIn: source.transitionIn, transitionOut: source.transitionOut }));
-	if (usable.includes("effects") && hasEffectStack(source)) {
+	if (usable.includes("effects")) {
 		const { canvasSize: canvas } = EditorCore.getInstance().project.getActive().settings;
-		const preset = capturePreset({ element: source, canvas, name: "", effectIds: (source.effects ?? []).map((effect) => effect.id), withMotion: false, anchor: "start" });
+		const preset = capturePreset({ element: source, canvas, name: "", effectIds: effectsOf(source).map((effect) => effect.id), withMotion: false, anchor: "start" });
 		Object.assign(patch, buildPresetPatch({ element: { ...target, animations } as TimelineElement, preset, canvas }));
 	}
 	return patch;

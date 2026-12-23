@@ -2,7 +2,7 @@ import { toast } from "sonner";
 import { EditorCore } from "@/core";
 import { effectsRegistry } from "@/effects/registry";
 import { buildDefaultParamValues } from "@/params/registry";
-import { type ClipTransition, findTrackInSceneTracks, isVisualElement, type TimelineElement } from "@/timeline";
+import { type ClipTransition, type CreateTimelineElement, findTrackInSceneTracks, isVisualElement, type TimelineElement } from "@/timeline";
 import { type MediaTime, roundMediaTime, TICKS_PER_SECOND } from "@/wasm";
 import { buildEffectElement } from "@/timeline/element-utils";
 import { hasArea } from "./area";
@@ -80,11 +80,15 @@ export function applyTransitionToAllCuts(type: string): void {
 	toast.success(`컷 ${updates.length}곳에 전환을 넣었습니다.`);
 }
 
+export type InsertLayer = (element: CreateTimelineElement) => void;
+/** 비어 있는 효과 트랙에, 없으면 맨 위에 새로 만들어 넣습니다. */
+export const insertLayer: InsertLayer = (element) => EditorCore.getInstance().timeline.insertElement({ placement: { mode: "auto", trackType: "effect" }, element });
+
 /** 재생선 자리에 효과 조각을 놓습니다. 자리가 있는 효과는 영상이 끝난 뒤까지 길어지지 않게 합니다. */
-export function addEffectLayer(type: string, startTime: MediaTime): void {
+export function addEffectLayer(type: string, startTime: MediaTime, insert: InsertLayer = insertLayer): void {
 	const { timeline } = EditorCore.getInstance();
 	const element = buildEffectElement({ effectType: type, startTime });
 	const left = timeline.getTotalDuration() - startTime;
 	if (hasArea(type) && left > 0 && left < element.duration) element.duration = roundMediaTime({ time: left });
-	timeline.insertElement({ placement: { mode: "auto", trackType: "effect" }, element });
+	insert(element);
 }

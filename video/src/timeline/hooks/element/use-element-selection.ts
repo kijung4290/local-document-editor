@@ -7,13 +7,14 @@ export function useElementSelection() {
 	const editor = useEditor();
 	const selectedElements = useEditor((e) => e.selection.getSelectedElements());
 
+	// 고르자마자 이어서 끌 때도 맞도록, 그려진 때의 값이 아니라 지금 값을 읽습니다.
 	const isElementSelected = useCallback(
 		({ trackId, elementId }: ElementRef) =>
-			selectedElements.some(
+			editor.selection.getSelectedElements().some(
 				(element) =>
 					element.trackId === trackId && element.elementId === elementId,
 			),
-		[selectedElements],
+		[editor],
 	);
 
 	const selectElement = useCallback(
@@ -27,12 +28,9 @@ export function useElementSelection() {
 
 	const addElementToSelection = useCallback(
 		({ trackId, elementId }: ElementRef) => {
-			const alreadySelected = selectedElements.some(
-				(element) =>
-					element.trackId === trackId && element.elementId === elementId,
-			);
-			if (alreadySelected) return;
+			if (isElementSelected({ trackId, elementId })) return;
 
+			const selectedElements = editor.selection.getSelectedElements();
 			editor.selection.setSelectedElements({
 				elements: [
 					...selectedElements,
@@ -45,7 +43,7 @@ export function useElementSelection() {
 				],
 			});
 		},
-		[selectedElements, editor],
+		[isElementSelected, editor],
 	);
 
 	const removeElementFromSelection = useCallback(
@@ -54,28 +52,23 @@ export function useElementSelection() {
 				expandGroups([{ trackId, elementId }]).map((ref) => ref.elementId),
 			);
 			editor.selection.setSelectedElements({
-				elements: selectedElements.filter(
-					(element) => !removed.has(element.elementId),
-				),
+				elements: editor.selection
+					.getSelectedElements()
+					.filter((element) => !removed.has(element.elementId)),
 			});
 		},
-		[selectedElements, editor],
+		[editor],
 	);
 
 	const toggleElementSelection = useCallback(
 		({ trackId, elementId }: ElementRef) => {
-			const alreadySelected = selectedElements.some(
-				(element) =>
-					element.trackId === trackId && element.elementId === elementId,
-			);
-
-			if (alreadySelected) {
+			if (isElementSelected({ trackId, elementId })) {
 				removeElementFromSelection({ trackId, elementId });
 			} else {
 				addElementToSelection({ trackId, elementId });
 			}
 		},
-		[selectedElements, addElementToSelection, removeElementFromSelection],
+		[isElementSelected, addElementToSelection, removeElementFromSelection],
 	);
 
 	const clearElementSelection = useCallback(() => {
@@ -99,7 +92,7 @@ export function useElementSelection() {
 	const mergeElementsIntoSelection = useCallback(
 		({ elements }: { elements: ElementRef[] }) => {
 			const merged = [
-				...selectedElements.filter(
+				...editor.selection.getSelectedElements().filter(
 					(selectedElement) =>
 						!elements.some(
 							(element) =>
@@ -111,7 +104,7 @@ export function useElementSelection() {
 			];
 			editor.selection.setSelectedElements({ elements: expandGroups(merged) });
 		},
-		[selectedElements, editor],
+		[editor],
 	);
 
 

@@ -1,6 +1,5 @@
 "use client";
 
-import { useRef } from "react";
 import { useContainerSize } from "@/hooks/use-container-size";
 import {
 	getCenteredLineLeft,
@@ -8,7 +7,6 @@ import {
 	timelineTimeToSnappedPixels,
 } from "@/timeline";
 import { useScrollPosition } from "@/timeline/hooks/use-scroll-position";
-import { useTimelinePlayhead } from "@/timeline/hooks/use-timeline-playhead";
 import {
 	addMediaTime,
 	maxMediaTime,
@@ -24,36 +22,24 @@ import { TIMELINE_LAYERS } from "./layers";
 interface TimelinePlayheadProps {
 	zoomLevel: number;
 	hasHorizontalScrollbar: boolean;
-	rulerRef: React.RefObject<HTMLDivElement | null>;
-	rulerScrollRef: React.RefObject<HTMLDivElement | null>;
 	tracksScrollRef: React.RefObject<HTMLDivElement | null>;
 	timelineRef: React.RefObject<HTMLDivElement | null>;
-	playheadRef?: React.RefObject<HTMLDivElement | null>;
+	playheadRef: React.RefObject<HTMLDivElement | null>;
+	onMouseDown: (event: React.MouseEvent) => void;
 	isSnappingToPlayhead?: boolean;
 }
 
 export function TimelinePlayhead({
 	zoomLevel,
 	hasHorizontalScrollbar,
-	rulerRef,
-	rulerScrollRef,
 	tracksScrollRef,
 	timelineRef,
-	playheadRef: externalPlayheadRef,
+	playheadRef,
+	onMouseDown,
 	isSnappingToPlayhead = false,
 }: TimelinePlayheadProps) {
 	const editor = useEditor();
-	const duration = editor.timeline.getTotalDuration();
-	const internalPlayheadRef = useRef<HTMLDivElement>(null);
-	const playheadRef = externalPlayheadRef || internalPlayheadRef;
-
-	const { handlePlayheadMouseDown } = useTimelinePlayhead({
-		zoomLevel,
-		rulerRef,
-		rulerScrollRef,
-		tracksScrollRef,
-		playheadRef,
-	});
+	const duration = useEditor((e) => e.timeline.getTotalDuration());
 	const { height: timelineHeight } = useContainerSize({ containerRef: timelineRef });
 	const { height: tracksHeight } = useContainerSize({
 		containerRef: tracksScrollRef,
@@ -68,7 +54,7 @@ export function TimelinePlayhead({
 			(hasHorizontalScrollbar ? TIMELINE_SCROLLBAR_SIZE_PX - 5 : 0),
 	);
 
-	const currentTime = editor.playback.getCurrentTime();
+	const currentTime = useEditor((e) => e.playback.getCurrentTime());
 	const centerPosition = timelineTimeToSnappedPixels({
 		time: currentTime,
 		zoomLevel,
@@ -128,7 +114,7 @@ export function TimelinePlayhead({
 				type="button"
 				aria-label="재생선 끌기"
 				className={`pointer-events-auto absolute top-1 left-1/2 size-3 -translate-x-1/2 transform cursor-col-resize rounded-full border-2 shadow-xs ${isSnappingToPlayhead ? "bg-primary border-primary" : "bg-primary border-primary/50"}`}
-				onMouseDown={handlePlayheadMouseDown}
+				onMouseDown={onMouseDown}
 			/>
 		</div>
 	);

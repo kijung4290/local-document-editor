@@ -1,5 +1,6 @@
 import { Command, type CommandResult } from "@/commands/base-command";
 import { EditorCore } from "@/core";
+import { withoutEffectKeys } from "@/presets/preset";
 import { hasEffectStack, updateElementInSceneTracks } from "@/timeline";
 import type { SceneTracks, VisualElement } from "@/timeline";
 
@@ -12,7 +13,11 @@ function removeEffectFromElement({
 }): VisualElement {
 	const currentEffects = element.effects ?? [];
 	const filtered = currentEffects.filter((effect) => effect.id !== effectId);
-	return { ...element, effects: filtered };
+	return {
+		...element,
+		effects: filtered,
+		animations: withoutEffectKeys(element.animations, effectId),
+	};
 }
 
 export class RemoveClipEffectCommand extends Command {

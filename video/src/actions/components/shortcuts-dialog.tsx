@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ACTIONS, SHORTCUT_PRESETS, type ShortcutPreset, type TActionWithOptionalArgs } from "@/actions";
 import { useKeybindingsStore } from "@/actions/keybindings-store";
-import { formatShortcut, type KeyboardShortcut, useKeyboardShortcutsHelp } from "@/actions/use-keyboard-shortcuts-help";
+import { formatShortcut, type KeyboardShortcut, matchesShortcut, useKeyboardShortcutsHelp } from "@/actions/use-keyboard-shortcuts-help";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -22,8 +22,6 @@ export function ShortcutsDialog({ isOpen, onOpenChange }: { isOpen: boolean; onO
 		applyPreset(next);
 	};
 	const groups = useKeyboardShortcutsHelp();
-	const word = query.trim().toLowerCase();
-	const matches = ({ description, keys }: KeyboardShortcut) => !word || description.toLowerCase().includes(word) || keys.some((key) => key.join("+").toLowerCase() === word);
 
 	useEffect(() => {
 		if (!recording) return;
@@ -95,7 +93,7 @@ export function ShortcutsDialog({ isOpen, onOpenChange }: { isOpen: boolean; onO
 					)}
 					<Input size="sm" type="search" placeholder="동작이나 키 찾기 (예: 자르기, Ctrl+K)" aria-label="단축키 찾기" value={query} onChange={(event) => setQuery(event.target.value)} />
 					{groups.map(([name, shortcuts]) => {
-						const shown = shortcuts.filter(matches);
+						const shown = shortcuts.filter((shortcut) => matchesShortcut(shortcut, query));
 						return (
 							shown.length > 0 && (
 								<section key={name} className="flex flex-col gap-1">

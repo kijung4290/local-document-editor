@@ -1,4 +1,5 @@
 import { toast } from "sonner";
+import { type InsertLayer, insertLayer } from "@/code-effects/apply";
 import { hasArea, showClipEffects } from "@/code-effects/area";
 import { usePropertiesStore } from "@/components/editor/panels/properties/stores/properties-store";
 import { EditorCore } from "@/core";
@@ -47,8 +48,8 @@ export function applyPreset(preset: Preset, target?: ElementRef): boolean {
 	return patchClips((element) => buildPresetPatch({ element, preset, canvas }), target);
 }
 
-/** 재생선 자리에 조정 레이어를 놓습니다. 효과나 프리셋을 주면 담아서 놓습니다. */
-export function addAdjustmentLayer({ startTime, effectType, preset }: { startTime?: MediaTime; effectType?: string; preset?: Preset } = {}): void {
+/** 재생선 자리에 조정 레이어를 놓습니다. 효과나 프리셋을 주면 담아서 놓습니다. 놓을 트랙이 정해져 있으면 insert 로 넣습니다. */
+export function addAdjustmentLayer({ startTime, effectType, preset }: { startTime?: MediaTime; effectType?: string; preset?: Preset } = {}, insert: InsertLayer = insertLayer): void {
 	const editor = EditorCore.getInstance();
 	const element = buildAdjustmentLayer({
 		startTime: startTime ?? editor.playback.getCurrentTime(),
@@ -56,7 +57,7 @@ export function addAdjustmentLayer({ startTime, effectType, preset }: { startTim
 	});
 	const { canvasSize: canvas } = editor.project.getActive().settings;
 	const patch = preset && buildPresetPatch({ element: { ...element, id: "" }, preset, canvas });
-	editor.timeline.insertElement({ placement: { mode: "auto", trackType: "effect" }, element: { ...element, ...patch } as typeof element });
+	insert({ ...element, ...patch } as typeof element);
 	usePropertiesStore.getState().setActiveTab({ elementType: "effect", tabId: "effects" });
 }
 

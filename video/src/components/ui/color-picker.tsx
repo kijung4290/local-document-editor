@@ -221,6 +221,8 @@ function ColorPickerContent({
 	};
 
 	const commitInputValue = () => {
+		// 고치지 않고 떠나면 확정할 것이 없습니다. HSL처럼 반올림한 값을 되읽으면 색도 조금 달라집니다.
+		if (inputValue === formatColorValue({ hex: value, format: colorFormat })) return;
 		const parsed = parseColorInput({ input: inputValue, format: colorFormat });
 		if (parsed) {
 			const nextHex = appendAlpha({ rgbHex: parsed, alpha });
@@ -243,10 +245,8 @@ function ColorPickerContent({
 	const handleInputBlur = () => commitInputValue();
 
 	const handleInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
-		if (event.key === "Enter") {
-			commitInputValue();
-			event.currentTarget.blur();
-		}
+		// 칸을 떠날 때 확정하므로 여기서도 확정하면 실행 취소가 두 번 쌓입니다.
+		if (event.key === "Enter") event.currentTarget.blur();
 	};
 
 	const handlePaste = (event: React.ClipboardEvent<HTMLInputElement>) => {
@@ -436,6 +436,7 @@ const ColorPicker = forwardRef<HTMLDivElement, ColorPickerProps>(
 		}, [value]);
 
 		const commitInputValue = (raw: string) => {
+			if (raw === value) return;
 			const input = raw.replace("#", "");
 			const parsed = parseColorInput({ input, format: "hex" });
 			if (parsed) {
@@ -464,10 +465,7 @@ const ColorPicker = forwardRef<HTMLDivElement, ColorPickerProps>(
 		const handleInputKeyDown = (
 			event: React.KeyboardEvent<HTMLInputElement>,
 		) => {
-			if (event.key === "Enter") {
-				commitInputValue(inputValue);
-				event.currentTarget.blur();
-			}
+			if (event.key === "Enter") event.currentTarget.blur();
 		};
 
 		const handlePaste = (event: React.ClipboardEvent<HTMLInputElement>) => {

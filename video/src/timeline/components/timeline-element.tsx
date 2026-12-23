@@ -5,7 +5,6 @@ import { useEditor } from "@/editor/use-editor";
 import { useAssetsPanelStore } from "@/components/editor/panels/assets/assets-panel-store";
 import { AudioWaveform, WAVEFORM_GAIN_SAMPLE_COUNT } from "./audio-waveform";
 import { AudioVolumeLine } from "./audio-volume-line";
-import { useElementPreview } from "@/timeline/hooks/use-element-preview";
 import {
 	useKeyframeDrag,
 	type KeyframeDragState,
@@ -41,7 +40,6 @@ import type {
 	ImageElement,
 	AudioElement,
 } from "@/timeline";
-import type { MediaAsset } from "@/media/types";
 import { mediaSupportsAudio } from "@/media/media-utils";
 import {
 	canToggleSourceAudio,
@@ -82,9 +80,9 @@ import { ArrowRightDoubleIcon } from "@hugeicons/core-free-icons";
 import { effectsRegistry } from "@/effects/registry";
 import { clearEffects, openDialog } from "@/presets/attributes";
 import { hasMotion } from "@/presets/preset";
-import { findTransitionSpans } from "@/code-effects/transitions";
+import type { TransitionSpan } from "@/code-effects/transitions";
 import { uppercase } from "@/utils/string";
-import { useMemo, type ComponentProps, type ReactNode } from "react";
+import { memo, useMemo, type ComponentProps, type ReactNode } from "react";
 import type { SelectedKeyframeRef, ElementKeyframe } from "@/animation/types";
 import { cn } from "@/utils/ui";
 import { usePropertiesStore } from "@/components/editor/panels/properties/stores/properties-store";
@@ -201,6 +199,9 @@ export function getDisplayShortcut({ action }: { action: TAction }) {
 
 interface TimelineElementProps {
 	element: TimelineElementType;
+	/** 길이나 글자를 바꾸는 동안의 모습. 바꾸지 않을 때는 element 와 같습니다. */
+	renderElement: TimelineElementType;
+	transitionSpans: TransitionSpan[] | undefined;
 	track: TimelineTrack;
 	zoomLevel: number;
 	isSelected: boolean;
@@ -213,17 +214,22 @@ interface TimelineElementProps {
 	onElementMouseDown: (params: {
 		event: React.MouseEvent;
 		element: TimelineElementType;
+		track: TimelineTrack;
 	}) => void;
 	onElementClick: (params: {
 		event: React.MouseEvent;
 		element: TimelineElementType;
+		track: TimelineTrack;
 	}) => void;
 	dragView: ElementDragView;
 	isDropTarget?: boolean;
 }
 
-export function TimelineElement({
+/** 클립이 많은 트랙에서 바뀐 클립만 다시 그리도록, 부르는 쪽은 바뀌지 않은 값을 그대로 넘겨야 합니다. */
+export const TimelineElement = memo(function TimelineElement({
 	element,
+	renderElement,
+	transitionSpans,
 	track,
 	zoomLevel,
 	isSelected,
@@ -233,29 +239,6 @@ export function TimelineElement({
 	dragView,
 	isDropTarget = false,
 }: TimelineElementProps) {
-	const mediaAssets = useEditor((e) => e.media.getAssets());
-	const { selectedElements } = useElementSelection();
-	const requestRevealMedia = useAssetsPanelStore((s) => s.requestRevealMedia);
-	const { renderElement } = useElementPreview({
-		trackId: track.id,
-		elementId: element.id,
-		fallback: element,
-	});
-
-	let mediaAsset: MediaAsset | null = null;
-
-	if (hasMediaId(element)) {
-		mediaAsset =
-			mediaAssets.find((asset) => asset.id === element.mediaId) ?? null;
-	}
-
-	const hasAudio = mediaSupportsAudio({ media: mediaAsset });
-
-	const isCurrentElementSelected = selectedElements.some(
-		(selected) =>
-			selected.elementId === element.id && selected.trackId === track.id,
-	);
-
 	const isDragging = dragView.kind === "dragging";
 	const dragTimeOffset = isDragging
 		? dragView.memberTimeOffsets.get(element.id)
@@ -299,15 +282,13 @@ export function TimelineElement({
 		getVisualOffsetPx,
 	} = useKeyframeDrag({ zoomLevel, element, displayedStartTime });
 
-	const elementKeyframes = getElementKeyframes({
-		animations: element.animations,
-	});
+	const elementKeyframes = useMemo(
+		() => getElementKeyframes({ animations: element.animations }),
+		[element.animations],
+	);
 
 	const isExpanded = useTimelineStore((s) =>
 		s.expandedElementIds.has(element.id),
-	);
-	const toggleElementExpanded = useTimelineStore(
-		(s) => s.toggleElementExpanded,
 	);
 	const expandedRows = useMemo(
 		() =>
@@ -331,25 +312,6 @@ export function TimelineElement({
 		elementLeft,
 	});
 
-	const handleRevealInMedia = ({ event }: { event: React.MouseEvent }) => {
-		event.stopPropagation();
-		if (hasMediaId(element)) {
-			requestRevealMedia(element.mediaId);
-		}
-	};
-
-	const isMuted = canElementHaveAudio(element) && isElementMuted({ element });
-	const canToggleCurrentSourceAudio =
-		selectedElements.length === 1 &&
-		isCurrentElementSelected &&
-		canToggleSourceAudio(element, mediaAsset);
-	const sourceAudioLabel =
-		element.type === "video"
-			? getSourceAudioActionLabel({ element })
-			: "소리 분리";
-	const isElementSourceAudioSeparated =
-		element.type === "video" && isSourceAudioSeparated({ element });
-	const hasKeyframes = elementKeyframes.length > 0;
 	const expansionHeight = getExpansionHeight({ rows: expandedRows });
 	const baseTrackHeight = getTrackHeight({ type: track.type });
 
@@ -407,7 +369,9 @@ export function TimelineElement({
 							onResizeStart={onResizeStart}
 							isDropTarget={isDropTarget}
 						/>
-						<TransitionMarks element={element} track={track} height={baseTrackHeight} pixelsPerSecond={timelinePixelsPerSecond} />
+						{transitionSpans && (
+							<TransitionMarks element={element} trackId={track.id} spans={transitionSpans} height={baseTrackHeight} pixelsPerSecond={timelinePixelsPerSecond} />
+						)}
 						{isSelected && (
 							<div
 								className="pointer-events-none absolute inset-x-0 top-0 overflow-hidden"
@@ -427,93 +391,146 @@ export function TimelineElement({
 					</div>
 				</ContextMenuTrigger>
 				<ContextMenuContent className="w-64">
-					<ActionMenuItem
-						action="split"
-						icon={<HugeiconsIcon icon={ScissorIcon} />}
-					>
-						자르기
-					</ActionMenuItem>
-					<CopyMenuItem />
-					{selectedElements.length === 1 && (
-						<ActionMenuItem
-							action="duplicate-selected"
-							icon={<HugeiconsIcon icon={Copy01Icon} />}
-						>
-							복제
-						</ActionMenuItem>
-					)}
-					{canElementHaveAudio(element) && hasAudio && (
-						<MuteMenuItem
-							isMultipleSelected={selectedElements.length > 1}
-							isCurrentElementSelected={isCurrentElementSelected}
-							isMuted={isMuted}
-						/>
-					)}
-					{canToggleCurrentSourceAudio && (
-						<ContextMenuItem
-							icon={
-								<HugeiconsIcon
-									icon={
-										isElementSourceAudioSeparated ? ScissorIcon : ScissorIcon
-									}
-								/>
-							}
-							onClick={(event: React.MouseEvent) => {
-								event.stopPropagation();
-								invokeAction("toggle-source-audio");
-							}}
-						>
-							{sourceAudioLabel}
-						</ContextMenuItem>
-					)}
-					{canElementBeHidden(element) && (
-						<VisibilityMenuItem
-							element={element}
-							isMultipleSelected={selectedElements.length > 1}
-							isCurrentElementSelected={isCurrentElementSelected}
-						/>
-					)}
-					{hasKeyframes && (
-						<ContextMenuItem
-							icon={<HugeiconsIcon icon={KeyframeIcon} />}
-							onClick={(event: React.MouseEvent) => {
-								event.stopPropagation();
-								toggleElementExpanded(element.id);
-							}}
-						>
-							{isExpanded ? "키프레임 접기" : "키프레임 펼치기"}
-						</ContextMenuItem>
-					)}
-					{selectedElements.length === 1 && hasMediaId(element) && (
-						<>
-							<ContextMenuItem
-								icon={<HugeiconsIcon icon={Search01Icon} />}
-								onClick={(event: React.MouseEvent) =>
-									handleRevealInMedia({ event })
-								}
-							>
-								파일 목록에서 보기
-							</ContextMenuItem>
-							<ContextMenuItem
-								icon={<HugeiconsIcon icon={Exchange01Icon} />}
-								disabled
-							>
-								다른 파일로 바꾸기
-							</ContextMenuItem>
-						</>
-					)}
-					<ContextMenuSeparator />
-					<ReuseMenuItems element={element} trackId={track.id} />
-					<ContextMenuSeparator />
-					<DeleteMenuItem
-						isMultipleSelected={selectedElements.length > 1}
-						isCurrentElementSelected={isCurrentElementSelected}
-						elementType={element.type}
-						selectedCount={selectedElements.length}
-					/>
+					<ClipMenuItems element={element} trackId={track.id} />
 				</ContextMenuContent>
 			</ContextMenu>
 		</PixelsPerSecondContext.Provider>
+	);
+});
+
+/** 오른쪽 메뉴의 내용. 메뉴가 열릴 때만 그려집니다. */
+function ClipMenuItems({
+	element,
+	trackId,
+}: {
+	element: TimelineElementType;
+	trackId: string;
+}) {
+	const mediaAssets = useEditor((e) => e.media.getAssets());
+	const { selectedElements } = useElementSelection();
+	const requestRevealMedia = useAssetsPanelStore((s) => s.requestRevealMedia);
+	const isExpanded = useTimelineStore((s) =>
+		s.expandedElementIds.has(element.id),
+	);
+	const toggleElementExpanded = useTimelineStore(
+		(s) => s.toggleElementExpanded,
+	);
+	const mediaAsset = hasMediaId(element)
+		? (mediaAssets.find((asset) => asset.id === element.mediaId) ?? null)
+		: null;
+	const hasAudio = mediaSupportsAudio({ media: mediaAsset });
+	const isCurrentElementSelected = selectedElements.some(
+		(selected) =>
+			selected.elementId === element.id && selected.trackId === trackId,
+	);
+	const isMuted = canElementHaveAudio(element) && isElementMuted({ element });
+	const canToggleCurrentSourceAudio =
+		selectedElements.length === 1 &&
+		isCurrentElementSelected &&
+		canToggleSourceAudio(element, mediaAsset);
+	const sourceAudioLabel =
+		element.type === "video"
+			? getSourceAudioActionLabel({ element })
+			: "소리 분리";
+	const isElementSourceAudioSeparated =
+		element.type === "video" && isSourceAudioSeparated({ element });
+	const hasKeyframes =
+		getElementKeyframes({ animations: element.animations }).length > 0;
+
+	const handleRevealInMedia = ({ event }: { event: React.MouseEvent }) => {
+		event.stopPropagation();
+		if (hasMediaId(element)) {
+			requestRevealMedia(element.mediaId);
+		}
+	};
+
+	return (
+		<>
+			<ActionMenuItem
+				action="split"
+				icon={<HugeiconsIcon icon={ScissorIcon} />}
+			>
+				자르기
+			</ActionMenuItem>
+			<CopyMenuItem />
+			{selectedElements.length === 1 && (
+				<ActionMenuItem
+					action="duplicate-selected"
+					icon={<HugeiconsIcon icon={Copy01Icon} />}
+				>
+					복제
+				</ActionMenuItem>
+			)}
+			{canElementHaveAudio(element) && hasAudio && (
+				<MuteMenuItem
+					isMultipleSelected={selectedElements.length > 1}
+					isCurrentElementSelected={isCurrentElementSelected}
+					isMuted={isMuted}
+				/>
+			)}
+			{canToggleCurrentSourceAudio && (
+				<ContextMenuItem
+					icon={
+						<HugeiconsIcon
+							icon={
+								isElementSourceAudioSeparated ? ScissorIcon : ScissorIcon
+							}
+						/>
+					}
+					onClick={(event: React.MouseEvent) => {
+						event.stopPropagation();
+						invokeAction("toggle-source-audio");
+					}}
+				>
+					{sourceAudioLabel}
+				</ContextMenuItem>
+			)}
+			{canElementBeHidden(element) && (
+				<VisibilityMenuItem
+					element={element}
+					isMultipleSelected={selectedElements.length > 1}
+					isCurrentElementSelected={isCurrentElementSelected}
+				/>
+			)}
+			{hasKeyframes && (
+				<ContextMenuItem
+					icon={<HugeiconsIcon icon={KeyframeIcon} />}
+					onClick={(event: React.MouseEvent) => {
+						event.stopPropagation();
+						toggleElementExpanded(element.id);
+					}}
+				>
+					{isExpanded ? "키프레임 접기" : "키프레임 펼치기"}
+				</ContextMenuItem>
+			)}
+			{selectedElements.length === 1 && hasMediaId(element) && (
+				<>
+					<ContextMenuItem
+						icon={<HugeiconsIcon icon={Search01Icon} />}
+						onClick={(event: React.MouseEvent) =>
+							handleRevealInMedia({ event })
+						}
+					>
+						파일 목록에서 보기
+					</ContextMenuItem>
+					<ContextMenuItem
+						icon={<HugeiconsIcon icon={Exchange01Icon} />}
+						disabled
+					>
+						다른 파일로 바꾸기
+					</ContextMenuItem>
+				</>
+			)}
+			<ContextMenuSeparator />
+			<ReuseMenuItems element={element} trackId={trackId} />
+			<ContextMenuSeparator />
+			<DeleteMenuItem
+				isMultipleSelected={selectedElements.length > 1}
+				isCurrentElementSelected={isCurrentElementSelected}
+				elementType={element.type}
+				selectedCount={selectedElements.length}
+			/>
+		</>
 	);
 }
 
@@ -540,10 +557,12 @@ function ElementInner({
 	onElementClick: (params: {
 		event: React.MouseEvent;
 		element: TimelineElementType;
+		track: TimelineTrack;
 	}) => void;
 	onElementMouseDown: (params: {
 		event: React.MouseEvent;
 		element: TimelineElementType;
+		track: TimelineTrack;
 	}) => void;
 	onResizeStart: (params: {
 		event: React.MouseEvent;
@@ -585,8 +604,10 @@ function ElementInner({
 						type="button"
 						tabIndex={-1}
 						className="absolute inset-0 size-full flex flex-col"
-						onClick={(event) => onElementClick({ event, element })}
-						onMouseDown={(event) => onElementMouseDown({ event, element })}
+						onClick={(event) => onElementClick({ event, element, track })}
+						onMouseDown={(event) =>
+							onElementMouseDown({ event, element, track })
+						}
 					>
 						<div
 							className={cn(
@@ -1060,39 +1081,38 @@ function AudioElementContent({
 /** 전환이 걸린 구간. 누르면 속성의 전환 탭이 열립니다. */
 function TransitionMarks({
 	element,
-	track,
+	trackId,
+	spans,
 	height,
 	pixelsPerSecond,
 }: {
 	element: TimelineElementType;
-	track: TimelineTrack;
+	trackId: string;
+	spans: TransitionSpan[];
 	height: number;
 	pixelsPerSecond: number;
 }) {
 	const editor = useEditor();
 	const setActiveTab = usePropertiesStore((s) => s.setActiveTab);
-	if (element.type === "audio" || element.type === "effect" || (!element.transitionIn && !element.transitionOut)) return null;
 	const toPixels = (time: number) => (time / TICKS_PER_SECOND) * pixelsPerSecond;
-	return findTransitionSpans(track.elements)
-		.filter((span) => span.ownerId === element.id)
-		.map((span) => (
-			<button
-				key={span.side}
-				type="button"
-				title={`전환: ${effectsRegistry.get(span.transition.type).name}`}
-				aria-label={`전환: ${effectsRegistry.get(span.transition.type).name}`}
-				className="absolute top-0 z-20 flex cursor-pointer items-center justify-center overflow-hidden rounded-sm border border-white/70 bg-black/45 text-white"
-				style={{ left: toPixels(span.start - element.startTime), width: Math.max(14, toPixels(span.duration)), height }}
-				onMouseDown={(event) => event.stopPropagation()}
-				onClick={(event) => {
-					event.stopPropagation();
-					editor.selection.setSelectedElements({ elements: [{ trackId: track.id, elementId: element.id }] });
-					setActiveTab({ elementType: element.type, tabId: "transition" });
-				}}
-			>
-				<HugeiconsIcon icon={ArrowRightDoubleIcon} size={12} />
-			</button>
-		));
+	return spans.map((span) => (
+		<button
+			key={span.side}
+			type="button"
+			title={`전환: ${effectsRegistry.get(span.transition.type).name}`}
+			aria-label={`전환: ${effectsRegistry.get(span.transition.type).name}`}
+			className="absolute top-0 z-20 flex cursor-pointer items-center justify-center overflow-hidden rounded-sm border border-white/70 bg-black/45 text-white"
+			style={{ left: toPixels(span.start - element.startTime), width: Math.max(14, toPixels(span.duration)), height }}
+			onMouseDown={(event) => event.stopPropagation()}
+			onClick={(event) => {
+				event.stopPropagation();
+				editor.selection.setSelectedElements({ elements: [{ trackId, elementId: element.id }] });
+				setActiveTab({ elementType: element.type, tabId: "transition" });
+			}}
+		>
+			<HugeiconsIcon icon={ArrowRightDoubleIcon} size={12} />
+		</button>
+	));
 }
 
 function EffectsButton({

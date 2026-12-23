@@ -1,9 +1,7 @@
 import { cloneAnimations } from "@/animation";
-import { isLeafChannelData } from "@/animation/channel-data";
-import { isScalarChannel } from "@/animation/interpolation";
 import { TracksSnapshotCommand } from "@/commands/timeline/tracks-snapshot";
 import { EditorCore } from "@/core";
-import { scaleValues } from "@/presets/channels";
+import { changeKeys } from "@/presets/channels";
 import type { TCanvasSize } from "@/project/types";
 import type { CreateTimelineElement, ElementRef, SceneTracks, TimelineElement } from "@/timeline";
 import { buildEmptyTrack } from "@/timeline/placement";
@@ -38,23 +36,60 @@ export function isTemplate(value: unknown): value is Template {
 
 export const templateLength = (template: Template): number => Math.max(...template.items.map(({ element }) => element.startTime + element.duration));
 
-function scaleParam<T extends CreateTimelineElement>(element: T, key: string, factor: number): T {
+type Change = { factor: number; shift: number };
+
+function changeParam<T extends CreateTimelineElement>(element: T, key: string, { factor, shift }: Change): T {
 	const value = element.params[key];
-	const data = element.animations?.[key];
-	const scaled = typeof value === "number" ? { ...element, params: { ...element.params, [key]: value * factor } } : element;
-	if (!data || !isLeafChannelData(data) || !isScalarChannel(data)) return scaled;
-	return { ...scaled, animations: { ...element.animations, [key]: scaleValues(data, factor, 0) } };
+	return {
+		...element,
+		...(typeof value === "number" && { params: { ...element.params, [key]: value * factor + shift } }),
+		...(element.animations && { animations: changeKeys(element.animations, key, factor, shift) }),
+	};
 }
 
-/** 화면 크기가 다른 영상에 맞춥니다. 위치는 화면 비율로, 크기는 짧은 변을 기준으로 바꿉니다. */
+const shortSide = (canvas: TCanvasSize) => Math.min(canvas.width, canvas.height);
+
+/**
+ * 한 방향의 위치를 새 화면으로 옮길 식을 조각마다 구합니다. 가까이 모인 조각은 한 덩어리로 보고
+ * 서로의 간격을 크기와 같은 비율로 바꿉니다. 덩어리는 화면 끝에 닿아 있었으면 그 끝에 붙이고, 아니면 화면에서 같은 비율의 자리에 둡니다.
+ */
+function fitPositions(elements: readonly CreateTimelineElement[], side: "width" | "height", from: TCanvasSize, to: TCanvasSize): Map<CreateTimelineElement, Change> {
+	const [position, scale] = side === "width" ? ["transform.positionX", "transform.scaleX"] : ["transform.positionY", "transform.scaleY"];
+	const [length, next] = [from[side], to[side]];
+	// 화면을 꽉 채운 조각은 화면을 따라 늘어나므로 어느 덩어리에도 넣지 않습니다.
+	const changes = new Map(elements.map((element) => [element, { factor: next / length, shift: 0 }]));
+	const spots = elements
+		.map((element) => ({ element, at: Number(element.params[position] ?? 0), half: element.type === "graphic" ? (Number(element.params[scale] ?? 1) * shortSide(from)) / 2 : 0 }))
+		.filter(({ half }) => half * 2 < length - 1)
+		.sort((a, b) => a.at - b.at);
+	const clusters: (typeof spots)[] = [];
+	for (const [index, spot] of spots.entries()) {
+		if (index > 0 && spot.at - spots[index - 1].at <= length / 4) clusters[clusters.length - 1].push(spot);
+		else clusters.push([spot]);
+	}
+	for (const cluster of clusters) {
+		const low = Math.min(...cluster.map(({ at, half }) => at - half));
+		const high = Math.max(...cluster.map(({ at, half }) => at + half));
+		const atStart = low <= 1 - length / 2;
+		const atEnd = high >= length / 2 - 1;
+		const size = shortSide(to) / shortSide(from);
+		// 양 끝에 걸쳤거나 그대로는 새 화면을 넘으면 간격도 화면을 따라 바꿉니다.
+		const factor = (atStart && atEnd) || (high - low) * size > next ? next / length : size;
+		const anchor = atStart ? -0.5 : atEnd ? 0.5 : (low + high) / 2 / length;
+		for (const { element } of cluster) changes.set(element, { factor, shift: anchor * (next - length * factor) });
+	}
+	return changes;
+}
+
+/** 화면 크기가 다른 영상에 맞춥니다. 크기와 간격은 짧은 변을 기준으로, 놓인 자리는 화면 비율로 바꿉니다. */
 export function fitTemplate(template: Template, canvas: TCanvasSize): Template {
 	const { width, height } = template.canvas;
 	if (width === canvas.width && height === canvas.height) return template;
-	const size = Math.min(canvas.width, canvas.height) / Math.min(width, height);
+	const size = shortSide(canvas) / shortSide(template.canvas);
 	const tall = canvas.height / height;
+	const elements = template.items.map(({ element }) => element);
+	const [across, down] = (["width", "height"] as const).map((side) => fitPositions(elements, side, template.canvas, canvas));
 	const factors: [string, number][] = [
-		["transform.positionX", canvas.width / width],
-		["transform.positionY", tall],
 		// 글자 크기는 화면 높이에, 배경 여백은 글자 크기에 비례해서 그려집니다.
 		["fontSize", size / tall],
 		["background.paddingX", tall],
@@ -63,7 +98,7 @@ export function fitTemplate(template: Template, canvas: TCanvasSize): Template {
 		["background.offsetY", size],
 	];
 	// 도형은 짧은 변 길이의 정사각형에 배율을 곱해 그립니다. 화면을 꽉 채우던 바탕과 띠는 새 화면도 꽉 채웁니다.
-	const fills = (element: CreateTimelineElement, key: string, side: number) => element.type === "graphic" && Number(element.params[key] ?? 1) * Math.min(width, height) >= side - 1;
+	const fills = (element: CreateTimelineElement, key: string, side: number) => element.type === "graphic" && Number(element.params[key] ?? 1) * shortSide(template.canvas) >= side - 1;
 	return {
 		...template,
 		canvas,
@@ -72,7 +107,8 @@ export function fitTemplate(template: Template, canvas: TCanvasSize): Template {
 				...(fills(element, "transform.scaleX", width) ? [["transform.scaleX", canvas.width / width / size] as [string, number]] : []),
 				...(fills(element, "transform.scaleY", height) ? [["transform.scaleY", tall / size] as [string, number]] : []),
 			];
-			return { track, element: [...factors, ...stretch].reduce((item, [key, factor]) => scaleParam(item, key, factor), element) };
+			const moved = changeParam(changeParam(element, "transform.positionX", across.get(element) as Change), "transform.positionY", down.get(element) as Change);
+			return { track, element: [...factors, ...stretch].reduce((item, [key, factor]) => changeParam(item, key, { factor, shift: 0 }), moved) };
 		}),
 	};
 }

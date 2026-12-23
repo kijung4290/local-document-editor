@@ -91,9 +91,7 @@ import { invokeAction } from "@/actions";
 import { resolveTimelineElementIntersections } from "./selection-hit-testing";
 import { cn } from "@/utils/ui";
 
-const TRACKS_CONTAINER_MAX_HEIGHT = 800;
 const FALLBACK_CONTAINER_WIDTH = 1000;
-const TRACKS_CONTAINER_HEIGHT = { min: 0, max: TRACKS_CONTAINER_MAX_HEIGHT };
 const TRACK_ICONS: Record<TimelineTrack["type"], ReactNode> = {
 	video: <OcVideoIcon className="text-muted-foreground size-4 shrink-0" />,
 	text: (
@@ -176,7 +174,7 @@ export function Timeline() {
 
 	const savedViewState = editor.project.getTimelineViewState();
 
-	const { zoomLevel, setZoomLevel, handleWheel, saveScrollPosition } =
+	const { zoomLevel, setZoomLevel, saveScrollPosition } =
 		useTimelineZoom({
 			containerRef: timelineRef,
 			minZoom: minZoomLevel,
@@ -327,6 +325,7 @@ export function Timeline() {
 		tracksContainerRef,
 		tracksScrollRef,
 		snappingEnabled,
+		getTrackExpansionHeight,
 		onSnapPointChange: handleSnapPointChange,
 	});
 	const isElementDragging = dragView.kind === "dragging";
@@ -342,19 +341,22 @@ export function Timeline() {
 		onSnapPointChange: handleSnapPointChange,
 	});
 
-	const { handleRulerMouseDown: handlePlayheadRulerMouseDown } =
-		useTimelinePlayhead({
-			zoomLevel,
-			rulerRef,
-			rulerScrollRef,
-			tracksScrollRef,
-			playheadRef,
-		});
+	const {
+		handlePlayheadMouseDown,
+		handleRulerMouseDown: handlePlayheadRulerMouseDown,
+	} = useTimelinePlayhead({
+		zoomLevel,
+		rulerRef,
+		rulerScrollRef,
+		tracksScrollRef,
+		playheadRef,
+	});
 
 	const { isDragOver, dropTarget, dragProps } = useTimelineDragDrop({
 		containerRef: tracksContainerRef,
 		tracksScrollRef,
 		zoomLevel,
+		getTrackExpansionHeight,
 	});
 
 	const {
@@ -380,6 +382,7 @@ export function Timeline() {
 				zoomLevel,
 				startPos,
 				currentPos,
+				getExtraHeight: getTrackExpansionHeight,
 			});
 		},
 		onSelectionChange: ({ intersectedIds, isAdditive }) => {
@@ -479,18 +482,6 @@ export function Timeline() {
 					<SelectionBox
 						bounds={selectionBox?.bounds ?? null}
 					/>
-					<DragLine
-						dropTarget={dropTarget}
-						tracks={tracks}
-						isVisible={isDragOver && !dropTarget?.targetElement}
-						headerHeight={timelineHeaderHeight}
-					/>
-					<DragLine
-						dropTarget={isElementDragging ? dragView.dropTarget : null}
-						tracks={tracks}
-						isVisible={isElementDragging}
-						headerHeight={timelineHeaderHeight}
-					/>
 
 					<div ref={rulerScrollRef} className="shrink-0 overflow-hidden">
 						<div
@@ -503,7 +494,6 @@ export function Timeline() {
 								dynamicTimelineWidth={dynamicTimelineWidth}
 								rulerRef={rulerRef}
 								tracksScrollRef={rulerScrollRef}
-								handleWheel={handleWheel}
 								handleTimelineContentClick={handleRulerClick}
 								handleRulerTrackingMouseDown={handleRulerMouseDown}
 								handleRulerMouseDown={handlePlayheadRulerMouseDown}
@@ -513,7 +503,6 @@ export function Timeline() {
 								dynamicTimelineWidth={dynamicTimelineWidth}
 								dragState={bookmarkDragState}
 								onBookmarkMouseDown={handleBookmarkMouseDown}
-								handleWheel={handleWheel}
 								handleTimelineContentClick={handleRulerClick}
 								handleRulerTrackingMouseDown={handleRulerMouseDown}
 								handleRulerMouseDown={handlePlayheadRulerMouseDown}
@@ -538,16 +527,10 @@ export function Timeline() {
 								className="relative shrink-0"
 								style={{
 									height: `${
-										Math.max(
-											TRACKS_CONTAINER_HEIGHT.min,
-											Math.min(
-												TRACKS_CONTAINER_HEIGHT.max,
-												getTotalTracksHeight({
-													tracks,
-													getExtraHeight: getTrackExpansionHeight,
-												}),
-											),
-										) + TIMELINE_CONTENT_TOP_PADDING_PX
+										getTotalTracksHeight({
+											tracks,
+											getExtraHeight: getTrackExpansionHeight,
+										}) + TIMELINE_CONTENT_TOP_PADDING_PX
 									}px`,
 								}}
 								onMouseDown={(event) => {
@@ -582,6 +565,18 @@ export function Timeline() {
 										dropTarget={dropTarget}
 									/>
 								)}
+								<DragLine
+									dropTarget={dropTarget}
+									tracks={tracks}
+									isVisible={isDragOver && !dropTarget?.targetElement}
+									getExtraHeight={getTrackExpansionHeight}
+								/>
+								<DragLine
+									dropTarget={isElementDragging ? dragView.dropTarget : null}
+									tracks={tracks}
+									isVisible={isElementDragging}
+									getExtraHeight={getTrackExpansionHeight}
+								/>
 							</div>
 							<TimelineGutter
 								onMouseDown={(event) => {
@@ -596,11 +591,10 @@ export function Timeline() {
 					<TimelinePlayhead
 						zoomLevel={zoomLevel}
 						hasHorizontalScrollbar={hasHorizontalScrollbar}
-						rulerRef={rulerRef}
-						rulerScrollRef={rulerScrollRef}
 						tracksScrollRef={tracksScrollRef}
 						timelineRef={timelineRef}
 						playheadRef={playheadRef}
+						onMouseDown={handlePlayheadMouseDown}
 						isSnappingToPlayhead={
 							showSnapIndicator && currentSnapPoint?.type === "playhead"
 						}

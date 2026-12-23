@@ -15,7 +15,7 @@ interface UseTimelinePlayheadProps {
 	rulerRef: React.RefObject<HTMLDivElement | null>;
 	rulerScrollRef: React.RefObject<HTMLDivElement | null>;
 	tracksScrollRef: React.RefObject<HTMLDivElement | null>;
-	playheadRef?: React.RefObject<HTMLDivElement | null>;
+	playheadRef: React.RefObject<HTMLDivElement | null>;
 }
 
 export function useTimelinePlayhead({
@@ -40,7 +40,7 @@ export function useTimelinePlayhead({
 		getRulerEl: () => rulerRef.current,
 		getRulerScrollEl: () => rulerScrollRef.current,
 		getTracksScrollEl: () => tracksScrollRef.current,
-		getPlayheadEl: () => playheadRef?.current ?? null,
+		getPlayheadEl: () => playheadRef.current,
 		getSceneTracks: () => editor.scenes.getActiveScene().tracks,
 		getSceneBookmarks: () => editor.scenes.getActiveScene()?.bookmarks ?? [],
 		seek: (time) => editor.playback.seek({ time }),

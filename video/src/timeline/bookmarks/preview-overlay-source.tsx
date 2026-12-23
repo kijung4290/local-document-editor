@@ -4,7 +4,6 @@ import {
 	type PreviewOverlayDefinition,
 	type PreviewOverlaySourceResult,
 } from "@/preview/overlays";
-import { getBookmarksActiveAtTime } from "./utils";
 import type { MediaTime } from "@/wasm";
 
 export const bookmarkNotesPreviewOverlay: PreviewOverlayDefinition = {
@@ -40,17 +39,13 @@ function BookmarkNotesOverlay({
 
 export function getBookmarkPreviewOverlaySource({
 	bookmarks,
-	time,
 	isVisible,
 }: {
+	/** 지금 시각에 걸린 책갈피 */
 	bookmarks: Bookmark[];
-	time: MediaTime;
 	isVisible: boolean;
 }): PreviewOverlaySourceResult {
-	const bookmarksWithNotes = getBookmarksActiveAtTime({
-		bookmarks,
-		time,
-	}).flatMap((bookmark) => {
+	const bookmarksWithNotes = bookmarks.flatMap((bookmark) => {
 		if (bookmark.note == null || bookmark.note.trim() === "") {
 			return [];
 		}
