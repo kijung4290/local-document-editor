@@ -36,6 +36,8 @@ export function useKeybindingsListener() {
 			const boundAction = binding ? keybindings.get(binding) : undefined;
 
 			if (normalizedKey === "escape" && isTextInput) {
+				// 고치던 것을 스스로 되돌리는 칸입니다. 여기서 먼저 떠나면 고치던 것이 저장됩니다.
+				if (activeElement.dataset.ownEscape !== undefined) return;
 				activeElement.blur();
 				return;
 			}

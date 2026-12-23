@@ -30,6 +30,7 @@ import type { MediaAsset } from "@/media/types";
 import { ensureFonts } from "@/text/fonts";
 
 const THUMBNAIL_SIZE = 480;
+const THUMBNAIL_LIMIT_MS = 3000;
 
 export interface MigrationState {
 	isMigrating: boolean;
@@ -83,6 +84,15 @@ export class ProjectManager {
 		this.editor.scenes.clearScenes();
 	}
 
+	/** 저장하지 못한 편집은 메모리에만 있습니다. 비우면 사라지므로 다른 영상으로 넘어가지 않습니다. */
+	private async saveBeforeSwitch(): Promise<void> {
+		const name = this.active?.metadata.name;
+		if (!this.active || (await this.editor.save.flush())) return;
+		throw new Error(
+			`「${name}」에서 고친 내용을 저장하지 못해 넘어가지 않았습니다. 디스크 공간을 비운 뒤 다시 해 주세요.`,
+		);
+	}
+
 	async createNewProject({ name }: { name: string }): Promise<string> {
 		const mainScene = buildDefaultScene({ name: "기본 장면", isMain: true });
 		const newProject: TProject = {
@@ -109,7 +119,14 @@ export class ProjectManager {
 			version: CURRENT_PROJECT_VERSION,
 		};
 
-		if (this.active) await this.editor.save.flush();
+		try {
+			await this.saveBeforeSwitch();
+		} catch (error) {
+			toast.error("새 영상을 만들지 못했습니다", {
+				description: (error as Error).message,
+			});
+			throw error;
+		}
 		this.unloadProject();
 		this.active = newProject;
 		this.notify();
@@ -131,12 +148,18 @@ export class ProjectManager {
 	}
 
 	async loadProject({ id }: { id: string }): Promise<void> {
+		try {
+			await this.saveBeforeSwitch();
+		} catch (error) {
+			// 같은 영상이면 메모리에 있는 것이 저장된 것보다 새것이라 그대로 이어서 씁니다.
+			if (this.active?.metadata.id === id) return;
+			throw error;
+		}
+
 		if (!this.isInitialized) {
 			this.isLoading = true;
 			this.notify();
 		}
-
-		if (this.active) await this.editor.save.flush();
 		this.editor.save.pause();
 
 		try {
@@ -175,12 +198,11 @@ export class ProjectManager {
 				project.metadata.thumbnail.startsWith("data:image/png")
 			) {
 				try {
-					const didUpdateThumbnail = await this.updateThumbnailFromTimeline();
-					if (didUpdateThumbnail) {
+					if (await this.refreshThumbnail()) {
 						await this.saveCurrentProject();
 					}
 				} catch (error) {
-					console.error("Failed to generate project thumbnail:", error);
+					console.error("Failed to save project thumbnail:", error);
 				}
 			}
 		} catch (error) {
@@ -468,21 +490,26 @@ export class ProjectManager {
 							projectId: sourceProjectId,
 						});
 
+						// 하나가 실패해도 나머지를 쓰는 중일 수 있습니다. 모두 끝난 뒤에 치워야 파일이 남지 않습니다.
+						const copies = await Promise.allSettled(
+							sourceMediaAssets.map((mediaAsset) =>
+								storageService.saveMediaAsset({
+									projectId: newProjectId,
+									mediaAsset,
+								}),
+							),
+						);
 						try {
-							await Promise.all(
-								sourceMediaAssets.map((mediaAsset) =>
-									storageService.saveMediaAsset({
-										projectId: newProjectId,
-										mediaAsset,
-									}),
-								),
-							);
+							const failed = copies.find(({ status }) => status === "rejected");
+							if (failed) throw (failed as PromiseRejectedResult).reason;
 							// 파일을 다 옮긴 뒤에 목록에 올려야, 공간이 모자랄 때 파일 빠진 복제본이 남지 않습니다.
 							await storageService.saveProject({ project: newProject });
 						} catch (error) {
-							await storageService.deleteProjectMedia({
-								projectId: newProjectId,
-							});
+							await storageService
+								.deleteProjectMedia({ projectId: newProjectId })
+								.catch((cleanupError) => {
+									console.error("Failed to remove copied media:", cleanupError);
+								});
 							throw error;
 						}
 					},
@@ -556,12 +583,25 @@ export class ProjectManager {
 	async prepareExit(): Promise<boolean> {
 		if (!this.active) return true;
 
+		// 편집부터 저장합니다. 그래픽 장치가 멈춰 대표 그림을 못 그려도 편집은 남아야 합니다.
+		if (!(await this.editor.save.flush())) return false;
+		if (await this.refreshThumbnail()) await this.editor.save.flush();
+		return true;
+	}
+
+	/** 대표 그림을 새로 그립니다. 없어도 되는 그림이라 오래 걸리면 기다리지 않습니다. */
+	private async refreshThumbnail(): Promise<boolean> {
 		try {
-			await this.updateThumbnailFromTimeline();
+			return await Promise.race([
+				this.updateThumbnailFromTimeline(),
+				new Promise<boolean>((resolve) => {
+					setTimeout(resolve, THUMBNAIL_LIMIT_MS, false);
+				}),
+			]);
 		} catch (error) {
-			console.error("Failed to generate project thumbnail on exit:", error);
+			console.error("Failed to generate project thumbnail:", error);
+			return false;
 		}
-		return this.editor.save.flush();
 	}
 
 	getFilteredAndSortedProjects({
@@ -670,6 +710,7 @@ export class ProjectManager {
 	private async updateThumbnailFromTimeline(): Promise<boolean> {
 		if (!this.active) return false;
 
+		const projectId = this.active.metadata.id;
 		const tracks = this.editor.scenes.getActiveScene().tracks;
 		const mediaAssets = this.editor.media.getAssets();
 		const duration = this.editor.timeline.getTotalDuration();
@@ -698,6 +739,8 @@ export class ProjectManager {
 			time: 0,
 			targetCanvas: tempCanvas,
 		});
+		// 그리는 사이 다른 영상을 열었으면 그 영상에 넣지 않습니다.
+		if (this.active?.metadata.id !== projectId) return false;
 
 		const thumbnail = renderThumbnailDataUrl({
 			...canvasSize,

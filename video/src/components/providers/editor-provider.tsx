@@ -95,7 +95,9 @@ export function EditorProvider({ projectId, children }: EditorProviderProps) {
 					<Button
 						variant="outline"
 						onClick={() => {
-							EditorCore.getInstance().project.closeProject();
+							const { project, save } = EditorCore.getInstance();
+							// 앞 영상을 저장하지 못해 멈췄다면 고친 내용이 메모리에만 있으므로 닫지 않습니다.
+							if (!save.getIsDirty()) project.closeProject();
 							router.push("/projects");
 						}}
 					>

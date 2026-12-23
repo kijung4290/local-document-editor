@@ -210,6 +210,9 @@ function EditableProjectName() {
 
 	return (
 		<input
+			// 메뉴에서 이름을 바꿔도 여기에 새 이름이 보이도록 다시 만듭니다.
+			key={projectName}
+			data-own-escape
 			ref={inputRef}
 			type="text"
 			defaultValue={projectName}

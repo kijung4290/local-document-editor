@@ -79,6 +79,38 @@ test('저장하는 사이 바꾼 설정과 이름을 되돌리지 않고, 연 �
   assert.equal(written.length, 1);
 });
 
+test('저장하지 못한 편집이 있으면 다른 영상으로 넘어가지 않는다', async (t) => {
+  let loaded = 0; t.mock.method(storageService, 'loadProject', async () => { loaded++; return null; });
+  const manager = new ProjectManager({ save: { flush: async () => false, pause: () => assert.fail('비우기 시작하면 안 됩니다') } });
+  const project = { metadata: { id: 'p', name: '고치던 영상' }, scenes: [], settings: {} };
+  manager.setActiveProject({ project });
+  await assert.rejects(manager.loadProject({ id: '다른 영상' }), /「고치던 영상」/);
+  await assert.rejects(manager.createNewProject({ name: '새 영상' }), /「고치던 영상」/);
+  await manager.loadProject({ id: 'p' });
+  assert.equal(manager.getActive(), project); assert.equal(loaded, 0);
+});
+
+test('대표 그림을 그리지 못해도 편집은 먼저 저장하고, 저장하지 못하면 알린다', async (t) => {
+  quiet(t);
+  const order = []; let ok = true;
+  const manager = new ProjectManager({ save: { flush: async () => { order.push('저장'); return ok; } }, scenes: { getActiveScene: () => { order.push('그림'); throw new Error('그래픽 장치가 멈춤'); } } });
+  manager.setActiveProject({ project: { metadata: { id: 'p' }, scenes: [], settings: {} } });
+  assert.equal(await manager.prepareExit(), true); assert.deepEqual(order, ['저장', '그림']);
+  ok = false; assert.equal(await manager.prepareExit(), false); assert.deepEqual(order, ['저장', '그림', '저장']);
+});
+
+test('복제하다 공간이 모자라면 쓰던 파일이 모두 끝난 뒤에 치운다', async (t) => {
+  quiet(t);
+  const log = [];
+  t.mock.method(storageService, 'loadProject', async () => ({ project: { metadata: { id: 'p', name: '원본' }, scenes: [] } }));
+  t.mock.method(storageService, 'loadAllMediaAssets', async () => [{ id: '큰 파일' }, { id: '넘친 파일' }]);
+  t.mock.method(storageService, 'saveMediaAsset', async ({ mediaAsset }) => { if (mediaAsset.id === '넘친 파일') throw new Error('공간 부족'); await wait(20); log.push('다 씀'); });
+  t.mock.method(storageService, 'deleteProjectMedia', async () => { log.push('치움'); throw new Error('잠긴 폴더'); });
+  t.mock.method(storageService, 'saveProject', async () => log.push('목록에 올림'));
+  await assert.rejects(new ProjectManager({}).duplicateProjects({ ids: ['p'] }), /공간 부족/);
+  assert.deepEqual(log, ['다 씀', '치움']);
+});
+
 test('커밋에서 취소된 저장은 실패로 알린다', async (t) => {
   let commit = true;
   const store = { put() { queueMicrotask(() => (commit ? transaction.oncomplete() : transaction.onabort())); } };
