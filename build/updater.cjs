@@ -1,4 +1,4 @@
-const { app, ipcMain, session, webContents } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, session, shell, webContents } = require('electron');
 const { appendFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { NsisUpdater } = require('electron-updater');
@@ -22,6 +22,36 @@ function installedBlockmap(address, repository, version) {
     ? `${origin}/${repository}/releases/download/v${version}/${name}` : null;
 }
 
+// 메뉴에서 '업데이트 확인…'을 눌렀을 때 보여 줄 창. actions는 단추마다 할 일입니다.
+function updateMessage({ status, version, next, percent }) {
+  if (status === 'ready') {
+    return {
+      message: `새 버전(${next})을 설치할 준비가 됐습니다.`,
+      detail: '지금 설치하면 앱을 닫고 설치한 뒤 다시 엽니다. 저장하지 않은 문서가 있으면 먼저 묻습니다. 나중에 하면 앱을 끝낼 때 설치합니다.',
+      buttons: ['지금 설치', '나중에'],
+      actions: ['install', null],
+    };
+  }
+  if (status === 'downloading') {
+    return {
+      message: `새 버전(${next})을 받고 있습니다. ${percent}%`,
+      detail: '계속 작업해도 됩니다. 다 받으면 알려 드립니다.',
+      buttons: ['확인'],
+      actions: ['announce'],
+    };
+  }
+  if (status === 'error') {
+    return {
+      type: 'warning',
+      message: '업데이트를 확인하지 못했습니다.',
+      detail: '인터넷 연결을 확인하고 다시 시도해 주세요. 계속 안 되면 다운로드 페이지에서 설치 파일을 받을 수 있습니다.',
+      buttons: ['다시 시도', '다운로드 페이지 열기', '닫기'],
+      actions: ['retry', 'page', null],
+    };
+  }
+  return { message: '최신 버전을 쓰고 있습니다.', detail: `지금 버전 ${version}`, buttons: ['확인'], actions: [null] };
+}
+
 const minute = 60 * 1000;
 
 function startUpdates({ repository }) {
@@ -35,7 +65,7 @@ function startUpdates({ repository }) {
   };
 
   // 시작 화면과 탭 막대에 보여 줄 상태입니다. status: idle, checking, latest, downloading, ready, error
-  let state = { version: app.getVersion(), status: 'idle', next: null, percent: 0 };
+  let state = { version: app.getVersion(), status: 'idle', next: null, percent: 0, asked: false };
   const show = (change) => {
     state = { ...state, ...change };
     for (const contents of webContents.getAllWebContents()) {
@@ -80,6 +110,7 @@ function startUpdates({ repository }) {
 
     let busy = false;
     let retry = null;
+    let announce = false;
     const check = async () => {
       if (busy || state.status === 'ready') return;
       busy = true;
@@ -91,6 +122,8 @@ function startUpdates({ repository }) {
       } catch (error) {
         record(`업데이트 오류 ${error.code || error.name || 'Error'} ${String(error.message).split('\n')[0].slice(0, 200)}`);
         show({ status: 'error' });
+        // 다 받으면 알려 주기로 했으므로, 실패한 것도 알립니다.
+        if (announce) void ask();
         retry = setTimeout(check, 10 * minute);
         retry.unref();
       } finally {
@@ -113,6 +146,7 @@ function startUpdates({ repository }) {
     updater.on('update-downloaded', ({ version }) => {
       record(`새 버전 ${version} 검증 완료. 앱을 종료하면 설치합니다.`);
       show({ status: 'ready', next: version, percent: 100 });
+      if (announce) void ask();
     });
 
     // '지금 설치'도 보통의 종료를 거쳐, 저장하지 않은 문서가 있으면 먼저 묻습니다.
@@ -125,14 +159,50 @@ function startUpdates({ repository }) {
       // 설치에 2분쯤 걸리므로, 단추를 눌러 기다리는 사람에게는 진행 창을 보여 줍니다.
       return install(asked ? false : silent, asked);
     };
+    const installNow = () => {
+      restartAsked = Date.now();
+      app.quit();
+    };
     ipcMain.handle('park:update-run', () => {
-      if (state.status === 'ready') {
-        restartAsked = Date.now();
-        app.quit();
-      } else {
-        void check();
-      }
+      if (state.status === 'ready') installNow();
+      else void check();
     });
+
+    // 메뉴의 '업데이트 확인…'은 결과를 창으로 알려 줍니다. 받는 중이면 다 받은 뒤 다시 묻습니다.
+    let asking = false;
+    const ask = async () => {
+      if (asking) return;
+      asking = true;
+      try {
+        for (let again = true; again;) {
+          again = false;
+          if (!['ready', 'downloading'].includes(state.status)) void check();
+          show({ asked: true });
+          while (state.status === 'checking') await new Promise((resolve) => setTimeout(resolve, 100));
+          show({ asked: false });
+          announce = false;
+          const { actions, ...box } = updateMessage(state);
+          const options = { type: 'info', title: '소프트웨어 업데이트', noLink: true, defaultId: 0, cancelId: actions.length - 1, ...box };
+          const owner = BrowserWindow.getFocusedWindow();
+          const before = state.status;
+          const { response } = await (owner ? dialog.showMessageBox(owner, options) : dialog.showMessageBox(options));
+          const action = actions[response];
+          if (action === 'install') installNow();
+          if (action === 'page') await shell.openExternal(`https://github.com/${repository}/releases/latest`);
+          if (action === 'announce') {
+            // 창이 떠 있는 동안 다 받았거나 실패했으면 바로 이어서 알립니다.
+            announce = true;
+            again = state.status !== before;
+          }
+          if (action === 'retry') again = true;
+        }
+      } catch (error) {
+        record(`업데이트 안내 오류 ${error.code || error.name || 'Error'}`);
+      } finally {
+        asking = false;
+      }
+    };
+    app.on('park:check-updates', () => void ask());
 
     record(`앱 ${app.getVersion()} 업데이트 확인 시작`);
     setTimeout(check, 3000).unref();
@@ -140,4 +210,4 @@ function startUpdates({ repository }) {
   }).catch((error) => record(`업데이트 준비 오류 ${error.code || error.name || 'Error'}`));
 }
 
-module.exports = { installedBlockmap, permitsUpdateRequest, startUpdates, updateHosts };
+module.exports = { installedBlockmap, permitsUpdateRequest, startUpdates, updateHosts, updateMessage };

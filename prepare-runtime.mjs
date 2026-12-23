@@ -7,6 +7,7 @@ import { addBrandUi, brandEditorUi, brandExecutable, brandMain, productName } fr
 import { patchSplitAi } from './build/split-ai.mjs';
 import { addTableBorders } from './build/table-border.mjs';
 import { patchTabMain } from './build/tabs.mjs';
+import { connectUpdateCheck } from './build/update-menu.mjs';
 import { buildVideo, patchVideoMain } from './build/video.mjs';
 
 const project = fileURLToPath(new URL('.', import.meta.url));
@@ -48,7 +49,7 @@ export async function prepare(source, { output = runtime, version, repository } 
     if (original.split(updateStart).length !== 2) {
       throw new Error('런타임 시작 코드를 확인하지 못했습니다. 지원 버전의 Windows x64 배포본을 확인해 주세요.');
     }
-    await writeFile(shellMain, patchVideoMain(patchSplitAi(patchTabMain(brandMain(original.replace(updateStart, ''))))));
+    await writeFile(shellMain, connectUpdateCheck(patchVideoMain(patchSplitAi(patchTabMain(brandMain(original.replace(updateStart, '')))))));
     await cp(join(project, 'offline-main.cjs'), join(extracted, 'offline-main.cjs'));
     await addBrandUi(extracted);
     await buildVideo(join(extracted, 'out', 'video'));

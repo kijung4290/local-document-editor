@@ -115,7 +115,7 @@ const updateRow = launcher.querySelector('.park-update');
 
 function paintUpdate(state) {
   if (!state) return;
-  const { version, status, next, percent } = state;
+  const { version, status, next, percent, asked } = state;
   updateRow.hidden = false;
   updateRow.dataset.status = status;
   updateRow.disabled = status === 'checking' || status === 'downloading';
@@ -128,9 +128,11 @@ function paintUpdate(state) {
     ready: `${next} 지금 설치`,
     error: '확인하지 못함 · 다시 시도',
   }[status] ?? '';
-  updateChip.hidden = status !== 'ready' && status !== 'downloading';
+  // 메뉴에서 확인을 눌렀을 때는 편집 중에도 확인하고 있다는 것을 보여 줍니다.
+  const checking = status === 'checking' && asked;
+  updateChip.hidden = status !== 'ready' && status !== 'downloading' && !checking;
   updateChip.disabled = status !== 'ready';
-  updateChip.textContent = status === 'ready' ? `${next} 업데이트 설치` : `업데이트 받는 중 ${percent}%`;
+  updateChip.textContent = checking ? '업데이트 확인 중…' : status === 'ready' ? `${next} 업데이트 설치` : `업데이트 받는 중 ${percent}%`;
   updateChip.title = status === 'ready'
     ? '앱을 닫고 새 버전을 설치한 뒤 다시 엽니다. 저장하지 않은 문서가 있으면 먼저 묻습니다.'
     : '받는 동안 계속 작업해도 됩니다.';

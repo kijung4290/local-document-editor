@@ -58,8 +58,9 @@ net.Socket.prototype.connect = function connectLocally(...args) {
 };
 
 const openExternal = shell.openExternal.bind(shell);
+const repositoryPage = 'https://github.com/kijung4290/local-document-editor';
 shell.openExternal = async (address) => {
-  if (address === 'https://github.com/kijung4290/local-document-editor' || permittedAiBrowser(address)) return openExternal(address);
+  if ([repositoryPage, `${repositoryPage}/releases/latest`].includes(address) || permittedAiBrowser(address)) return openExternal(address);
   throw new Error('일잘랩오피스에서 열 수 없는 외부 주소입니다.');
 };
 
