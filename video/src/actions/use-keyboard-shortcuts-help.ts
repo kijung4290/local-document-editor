@@ -1,77 +1,62 @@
-"use client";
-
 import { useMemo } from "react";
 import { useKeybindingsStore } from "@/actions/keybindings-store";
-import { ACTIONS, type TActionWithOptionalArgs } from "@/actions";
-import {
-	getPlatformAlternateKey,
-	getPlatformSpecialKey,
-} from "@/utils/platform";
+import { ACTIONS, type TActionCategory, type TActionWithOptionalArgs } from "@/actions";
 
 export interface KeyboardShortcut {
-	id: string;
-	keys: string[];
+	/** 글쇠마다 나눈 이름. 예: [["Ctrl", "K"], ["S"]] */
+	keys: string[][];
 	description: string;
-	category: string;
 	action: TActionWithOptionalArgs;
-	icon?: React.ReactNode;
 }
 
-function formatKey({ key }: { key: string }): string {
-	return key
-		.replace("ctrl", getPlatformSpecialKey())
-		.replace("alt", getPlatformAlternateKey())
-		.replace("shift", "Shift")
-		.replace("left", "←")
-		.replace("right", "→")
-		.replace("up", "↑")
-		.replace("down", "↓")
-		.replace("space", "Space")
-		.replace("home", "Home")
-		.replace("enter", "Enter")
-		.replace("end", "End")
-		.replace("delete", "Delete")
-		.replace("backspace", "Backspace")
-		.replace("-", "+");
-}
+const KEY_NAMES: Record<string, string> = {
+	ctrl: "Ctrl",
+	alt: "Alt",
+	shift: "Shift",
+	left: "←",
+	right: "→",
+	up: "↑",
+	down: "↓",
+	space: "Space",
+	home: "Home",
+	end: "End",
+	enter: "Enter",
+	tab: "Tab",
+	escape: "Esc",
+	delete: "Delete",
+	backspace: "Backspace",
+};
 
-export function useKeyboardShortcutsHelp() {
-	const { keybindings } = useKeybindingsStore();
+export const formatShortcut = (key: string): string[] => key.split("+").map((part) => KEY_NAMES[part] ?? part.toUpperCase());
 
-	const shortcuts = useMemo(() => {
-		const actionToKeys = new Map<TActionWithOptionalArgs, string[]>();
+export const CATEGORY_NAMES: Record<TActionCategory, string> = {
+	editing: "편집",
+	selection: "고르기",
+	playback: "재생",
+	navigation: "이동",
+	timeline: "타임라인",
+	history: "되돌리기",
+	controls: "화면",
+	assets: "파일",
+};
 
-		for (const [key, action] of keybindings) {
-			const existing = actionToKeys.get(action);
-			if (existing) {
-				existing.push(formatKey({ key }));
-			} else {
-				actionToKeys.set(action, [formatKey({ key })]);
-			}
-		}
+/** 무엇을 지울지 함께 알려 줘야 하는 동작은 키로 부를 수 없습니다. */
+const isBindable = (action: string): action is TActionWithOptionalArgs => !action.startsWith("remove-media-asset");
 
-		const result: KeyboardShortcut[] = [];
-		for (const [action, keys] of actionToKeys) {
-			const actionDef = ACTIONS[action];
-			if (!actionDef) continue;
-			result.push({
-				id: action,
-				keys,
-				description: actionDef.description,
-				category: actionDef.category,
-				action,
-			});
-		}
-
-		return result.sort((a, b) => {
-			if (a.category !== b.category) {
-				return a.category.localeCompare(b.category);
-			}
-			return a.description.localeCompare(b.description);
-		});
+/** 키가 없는 동작까지 갈래별로 모읍니다. */
+export function useKeyboardShortcutsHelp(): [name: string, shortcuts: KeyboardShortcut[]][] {
+	const keybindings = useKeybindingsStore((state) => state.keybindings);
+	return useMemo(() => {
+		const all = Object.keys(ACTIONS).filter(isBindable);
+		return Object.entries(CATEGORY_NAMES).map(([category, name]) => [
+			name,
+			all
+				.filter((action) => ACTIONS[action].category === category)
+				.map((action) => ({
+					action,
+					description: ACTIONS[action].description,
+					keys: [...keybindings].filter(([, bound]) => bound === action).map(([key]) => formatShortcut(key)),
+				})),
+		]);
 	}, [keybindings]);
-
-	return {
-		shortcuts,
-	};
 }

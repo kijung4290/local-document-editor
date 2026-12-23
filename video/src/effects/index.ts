@@ -3,7 +3,6 @@ import { buildDefaultParamValues } from "@/params/registry";
 import { effectsRegistry } from "./registry";
 import type { ParamValues } from "@/params";
 import type { Effect, EffectDefinition, EffectPass } from "@/effects/types";
-import { VISUAL_ELEMENT_TYPES } from "@/timeline";
 
 export { effectsRegistry } from "./registry";
 export { registerDefaultEffects } from "./definitions";
@@ -28,7 +27,8 @@ export function resolveEffectPasses({
 	}));
 }
 
-export const EFFECT_TARGET_ELEMENT_TYPES = VISUAL_ELEMENT_TYPES;
+/** 조정 레이어의 effectType. 걸리는 효과는 effects 에 있습니다. */
+export const ADJUSTMENT_LAYER = "adjustment";
 
 export function buildDefaultEffectInstance({
 	effectType,

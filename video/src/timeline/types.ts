@@ -109,7 +109,14 @@ export interface ClipTransition {
 	duration: MediaTime;
 }
 
+/** 함께 고르고 옮기는 묶음. 템플릿으로 넣은 조각들도 묶음입니다. */
+export interface ElementGroup {
+	id: string;
+	name: string;
+}
+
 interface BaseTimelineElement {
+	group?: ElementGroup;
 	/** 앞 클립과 맞붙어 있으면 두 클립 사이, 아니면 나타날 때 쓰입니다. */
 	transitionIn?: ClipTransition;
 	/** 뒤 클립과 맞붙어 있지 않을 때, 사라질 때 쓰입니다. */
@@ -170,6 +177,8 @@ export interface GraphicElement extends BaseTimelineElement {
 export interface EffectElement extends BaseTimelineElement {
 	type: "effect";
 	effectType: string;
+	/** 조정 레이어이면 위에서부터 차례대로 걸리는 효과들. 없으면 effectType 하나만 겁니다. */
+	effects?: Effect[];
 }
 
 export type ElementUpdatePatch = { params?: Partial<ParamValues> };
@@ -209,6 +218,16 @@ export const VISUAL_ELEMENT_TYPES = elementTypes(
 	"text",
 	"sticker",
 	"graphic",
+);
+
+/** 효과를 끌어 놓을 수 있는 조각. 효과 조각 위에 놓으면 조정 레이어로 쌓입니다. */
+export const EFFECT_TARGET_ELEMENT_TYPES = elementTypes(
+	"video",
+	"image",
+	"text",
+	"sticker",
+	"graphic",
+	"effect",
 );
 
 export type VisualElement = Extract<

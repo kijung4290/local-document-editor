@@ -21,8 +21,8 @@ import type { TCanvasSize } from "@/project/types";
 import type { ParamValues } from "@/params";
 import { buildTransformFromParams, type Transform } from "@/rendering";
 import { isVisualElement } from "@/timeline/element-utils";
-import { LAYER_EFFECT_ID } from "@/animation/effect-param-channel";
 import { type Area, buildAreaUpdates, getAreaEffects, moveArea } from "@/code-effects/area";
+import { shiftPosition } from "@/presets/channels";
 import { type MediaTime, roundMediaTime } from "@/wasm";
 import type {
 	ElementRef,
@@ -56,7 +56,8 @@ interface DragElementSnapshot {
 	readonly initialTransform: Transform;
 	readonly initialParams: ParamValues;
 	/** 자리가 있는 효과 조각이면, 끌기 시작한 때의 자리입니다. */
-	readonly layer?: { readonly element: TimelineElement; readonly area: Area; readonly localTime: MediaTime };
+	readonly initialAnimations: TimelineElement["animations"];
+	readonly layer?: { readonly element: TimelineElement; readonly effectId: string; readonly area: Area; readonly localTime: MediaTime };
 }
 
 interface DraggingGesture extends CapturedPointerState {
@@ -112,6 +113,8 @@ export interface SceneReader {
 export interface SelectionApi {
 	getSelected: () => readonly ElementRef[];
 	setSelected: (elements: readonly ElementRef[]) => void;
+	/** 끌 때 함께 움직일 조각들 */
+	withGroup: (ref: ElementRef) => ElementRef[];
 	clearSelection: () => void;
 }
 
@@ -219,13 +222,14 @@ function toDragElementSnapshots({
 }): DragElementSnapshot[] {
 	return elementsWithTracks.flatMap(({ track, element }): DragElementSnapshot[] => {
 		const transform = buildTransformFromParams({ params: element.params });
-		const base = { trackId: track.id, elementId: element.id, initialParams: element.params };
+		const base = { trackId: track.id, elementId: element.id, initialParams: element.params, initialAnimations: element.animations };
 		if (element.type === "effect") {
 			const localTime = roundMediaTime({ time: Math.min(Math.max(0, currentTime - element.startTime), element.duration) });
-			const area = getAreaEffects(element, localTime)[0]?.area;
-			if (!area) return [];
+			const target = getAreaEffects(element, localTime)[0];
+			if (!target) return [];
+			const { id: effectId, area } = target;
 			const position = { x: ((area.areaX - 50) / 100) * canvasSize.width, y: ((area.areaY - 50) / 100) * canvasSize.height };
-			return [{ ...base, initialTransform: { ...transform, position }, layer: { element, area, localTime } }];
+			return [{ ...base, initialTransform: { ...transform, position }, layer: { element, effectId, area, localTime } }];
 		}
 		return isVisualElement(element) ? [{ ...base, initialTransform: transform }] : [];
 	});
@@ -491,7 +495,13 @@ export class PreviewInteractionController {
 		}
 
 		const dragSelection = buildDragSelection({
-			selectedElements: pending.selectedElements,
+			selectedElements:
+				pending.selectedHit === null
+					? this.deps.selection.withGroup({
+							trackId: dragTarget.trackId,
+							elementId: dragTarget.elementId,
+						})
+					: pending.selectedElements,
 			dragTarget,
 		});
 		const draggableElements = toDragElementSnapshots({
@@ -577,13 +587,13 @@ export class PreviewInteractionController {
 
 		const canvas = this.deps.scene.getCanvasSize();
 		this.deps.timeline.previewElements(
-			drag.elements.map(({ trackId, elementId, initialTransform, initialParams, layer }) => ({
+			drag.elements.map(({ trackId, elementId, initialTransform, initialParams, initialAnimations, layer }) => ({
 				trackId,
 				elementId,
 				updates: layer
 					? buildAreaUpdates({
 							element: layer.element,
-							effectId: LAYER_EFFECT_ID,
+							effectId: layer.effectId,
 							change: moveArea(layer.area, (deltaSnappedX / canvas.width) * 100, (deltaSnappedY / canvas.height) * 100),
 							localTime: layer.localTime,
 						})
@@ -593,6 +603,7 @@ export class PreviewInteractionController {
 						"transform.positionX": initialTransform.position.x + deltaSnappedX,
 						"transform.positionY": initialTransform.position.y + deltaSnappedY,
 					},
+					animations: shiftPosition(initialAnimations, deltaSnappedX, deltaSnappedY),
 				},
 			})),
 		);

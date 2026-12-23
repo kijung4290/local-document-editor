@@ -6,6 +6,7 @@ import {
 import type { SceneTracks, TimelineElement } from "@/timeline";
 import { generateUUID } from "@/utils/id";
 import { EditorCore } from "@/core";
+import { createGroupRenamer } from "@/templates/group";
 import { applyPlacement, resolveTrackPlacement } from "@/timeline/placement";
 import { cloneAnimations } from "@/animation";
 import type { MediaTime } from "@/wasm";
@@ -30,6 +31,7 @@ export class DuplicateElementsCommand extends Command {
 		this.duplicatedElements = [];
 
 		let updatedTracks = this.savedState;
+		const renameGroup = createGroupRenamer();
 
 		for (const track of [
 			...this.savedState.overlay,
@@ -57,7 +59,7 @@ export class DuplicateElementsCommand extends Command {
 				const newId = generateUUID();
 				newTrackElements.push(
 					buildDuplicateElement({
-						element,
+						element: renameGroup(element),
 						id: newId,
 						startTime: element.startTime,
 					}),

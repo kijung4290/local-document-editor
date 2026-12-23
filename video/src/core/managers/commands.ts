@@ -8,6 +8,8 @@ interface CommandHistoryEntry {
 	command: Command;
 	previousSelection: EditorSelectionSnapshot;
 	selectionOverride?: EditorSelectionSnapshot;
+	/** 실행할 때 빈틈을 당겼는지. 다시 실행할 때는 지금 설정이 아니라 이 값을 따릅니다. */
+	isRippled: boolean;
 }
 
 export class CommandManager {
@@ -24,13 +26,14 @@ export class CommandManager {
 			: null;
 		const previousSelection = this.getSelectionSnapshot();
 		const result = command.execute();
-		this.applyRippleIfEnabled({ beforeTracks });
+		this.applyRipple({ beforeTracks });
 		const selectionOverride = this.applySelectionOverride(result);
 		this.runReactors();
 		this.history.push({
 			command,
 			previousSelection,
 			selectionOverride,
+			isRippled: this.isRippleEnabled,
 		});
 		this.redoStack = [];
 		return command;
@@ -40,6 +43,7 @@ export class CommandManager {
 		this.history.push({
 			command,
 			previousSelection: this.getSelectionSnapshot(),
+			isRippled: false,
 		});
 		this.redoStack = [];
 	}
@@ -74,12 +78,12 @@ export class CommandManager {
 			return;
 		}
 
-		const beforeTracks = this.isRippleEnabled
+		const beforeTracks = entry.isRippled
 			? (this.editor.scenes.getActiveSceneOrNull()?.tracks ?? null)
 			: null;
 		const previousSelection = this.getSelectionSnapshot();
 		const result = entry.command.redo();
-		this.applyRippleIfEnabled({ beforeTracks });
+		this.applyRipple({ beforeTracks });
 		const selectionOverride = this.applySelectionOverride(result);
 		this.runReactors();
 
@@ -87,6 +91,7 @@ export class CommandManager {
 			command: entry.command,
 			previousSelection,
 			selectionOverride,
+			isRippled: entry.isRippled,
 		});
 	}
 
@@ -124,12 +129,12 @@ export class CommandManager {
 		}
 	}
 
-	private applyRippleIfEnabled({
+	private applyRipple({
 		beforeTracks,
 	}: {
 		beforeTracks: SceneTracks | null;
 	}): void {
-		if (!this.isRippleEnabled || !beforeTracks) {
+		if (!beforeTracks) {
 			return;
 		}
 

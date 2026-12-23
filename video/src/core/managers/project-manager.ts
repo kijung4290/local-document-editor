@@ -28,6 +28,7 @@ import { DEFAULTS } from "@/timeline/defaults";
 import { getElementFontFamilies } from "@/timeline/element-utils";
 import { getRaisedProjectFpsForImportedMedia } from "@/fps/utils";
 import type { MediaAsset } from "@/media/types";
+import { ensureFonts } from "@/text/fonts";
 
 export interface MigrationState {
 	isMigrating: boolean;
@@ -153,8 +154,14 @@ export class ProjectManager {
 				});
 			}
 
-			await this.editor.media.loadProjectMedia({ projectId: id });
-
+			await Promise.all([
+				this.editor.media.loadProjectMedia({ projectId: id }),
+				ensureFonts(
+					project.scenes.flatMap(({ tracks }) =>
+						getElementFontFamilies({ tracks }),
+					),
+				),
+			]);
 
 			if (!project.metadata.thumbnail) {
 				try {

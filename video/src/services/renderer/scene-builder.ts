@@ -1,4 +1,5 @@
 import type { SceneTracks, TimelineTrack } from "@/timeline";
+import { getLayerEffects } from "@/timeline/element-utils";
 import type { MediaAsset } from "@/media/types";
 import { RootNode } from "./nodes/root-node";
 import { VideoNode } from "./nodes/video-node";
@@ -61,8 +62,7 @@ function buildTrackNodes({
 			if (element.type === "effect") {
 				nodes.push(
 					new EffectLayerNode({
-						effectType: element.effectType,
-						effectParams: element.params,
+						effects: getLayerEffects(element),
 						animations: element.animations,
 						timeOffset: element.startTime,
 						duration: element.duration,

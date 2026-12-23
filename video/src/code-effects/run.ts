@@ -56,16 +56,12 @@ export async function runSteps({
 }: { steps: EffectStep[]; source: OffscreenCanvas } & Omit<CodeFrame, "from" | "to">): Promise<CodeSource> {
 	let current: CodeSource = source;
 	for (const step of steps) {
-		if (step.kind === "gpu") {
-			current = gpuRenderer.applyEffect({
-				source: current instanceof OffscreenCanvas ? current : toCanvas(current, frame.width, frame.height),
-				width: frame.width,
-				height: frame.height,
-				passes: step.passes,
-			});
-			continue;
-		}
-		const next = await runCode(step.type, step.params, { ...frame, from: current, to: null });
+		// WebGL은 ImageBitmap을 뒤집어 읽지 못합니다. 그대로 넘기면 효과를 이어 걸 때마다 위아래가 뒤집힙니다.
+		const from: OffscreenCanvas = current instanceof OffscreenCanvas ? current : toCanvas(current, frame.width, frame.height);
+		const next: CodeSource | null =
+			step.kind === "gpu"
+				? gpuRenderer.applyEffect({ source: from, width: frame.width, height: frame.height, passes: step.passes })
+				: await runCode(step.type, step.params, { ...frame, from, to: null });
 		if (!next) continue;
 		if (current instanceof ImageBitmap) current.close();
 		current = next;

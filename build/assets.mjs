@@ -30,7 +30,7 @@ async function isVerified(file, algorithm, expected) {
   return digest.digest(algorithm === 'sha512' ? 'base64' : 'hex') === expected;
 }
 
-async function downloadVerified(url, file, algorithm, expected) {
+export async function downloadVerified(url, file, algorithm, expected) {
   if (await isVerified(file, algorithm, expected)) return;
   const incomplete = `${file}.download`;
   await run('curl.exe', ['--fail', '--silent', '--show-error', '--location', '--retry', '2', '--max-time', '240', '--output', incomplete, url]);

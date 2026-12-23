@@ -152,12 +152,12 @@ async function collectNode({
 	}
 
 	if (node instanceof EffectLayerNode) {
-		if (!node.resolved || node.resolved.passes.length === 0) {
+		if (!node.resolved || node.resolved.passGroups.length === 0) {
 			return;
 		}
 		items.push({
 			type: "sceneEffect",
-			effectPassGroups: [node.resolved.passes],
+			effectPassGroups: node.resolved.passGroups,
 		});
 		return;
 	}

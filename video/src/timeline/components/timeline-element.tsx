@@ -17,6 +17,7 @@ import { getElementKeyframes } from "@/animation";
 import {
 	canElementHaveAudio,
 	canElementBeHidden,
+	hasEffectStack,
 	hasElementEffects,
 	hasMediaId,
 	timelineTimeToPixels,
@@ -52,11 +53,12 @@ import { getTimelinePixelsPerSecond } from "@/timeline";
 import { buildWaveformSourceKey } from "@/media/waveform-summary";
 import { addMediaTime, type MediaTime, TICKS_PER_SECOND } from "@/wasm";
 import {
-	getActionDefinition,
 	type TAction,
 	type TActionWithOptionalArgs,
 	invokeAction,
 } from "@/actions";
+import { useKeybindingsStore } from "@/actions/keybindings-store";
+import { formatShortcut } from "@/actions/use-keyboard-shortcuts-help";
 import { useElementSelection } from "@/timeline/hooks/element/use-element-selection";
 import { resolveStickerId } from "@/stickers";
 import { buildGraphicPreviewUrl } from "@/graphics";
@@ -78,6 +80,8 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowRightDoubleIcon } from "@hugeicons/core-free-icons";
 import { effectsRegistry } from "@/effects/registry";
+import { clearEffects, openDialog } from "@/presets/attributes";
+import { hasMotion } from "@/presets/preset";
 import { findTransitionSpans } from "@/code-effects/transitions";
 import { uppercase } from "@/utils/string";
 import { useMemo, type ComponentProps, type ReactNode } from "react";
@@ -189,14 +193,10 @@ export function getKeyframeIndicators({
 }
 
 export function getDisplayShortcut({ action }: { action: TAction }) {
-	const defaultShortcuts = getActionDefinition({ action }).defaultShortcuts;
-	if (!defaultShortcuts?.length) {
-		return "";
-	}
-
-	return uppercase({
-		string: defaultShortcuts[0].replace("+", " "),
-	});
+	const [key] = Array.from(useKeybindingsStore.getState().keybindings).find(
+		([, bound]) => bound === action,
+	) ?? [""];
+	return formatShortcut(key).join(" ");
 }
 
 interface TimelineElementProps {
@@ -502,6 +502,8 @@ export function TimelineElement({
 							</ContextMenuItem>
 						</>
 					)}
+					<ContextMenuSeparator />
+					<ReuseMenuItems element={element} trackId={track.id} />
 					<ContextMenuSeparator />
 					<DeleteMenuItem
 						isMultipleSelected={selectedElements.length > 1}
@@ -1221,6 +1223,58 @@ function ElementContent({ element, track }: ElementContentProps) {
 		case "image":
 			return <TiledMediaContent element={element} track={track} />;
 	}
+}
+
+/** 만들어 둔 모양과 움직임을 다른 클립에서 다시 쓰는 메뉴 */
+function ReuseMenuItems({
+	element,
+	trackId,
+}: {
+	element: TimelineElementType;
+	trackId: string;
+}) {
+	const { selectedElements } = useElementSelection();
+	const isMultiple = selectedElements.length > 1;
+	const hasStack = hasEffectStack(element);
+	const hasLook =
+		hasStack && ((element.effects?.length ?? 0) > 0 || hasMotion(element));
+	const open =
+		(action: () => void) =>
+		(event: React.MouseEvent) => {
+			event.stopPropagation();
+			action();
+		};
+	return (
+		<>
+			<ActionMenuItem action="paste-attributes">속성 붙여넣기</ActionMenuItem>
+			{hasLook && !isMultiple && (
+				<ContextMenuItem
+					onClick={open(() =>
+						openDialog({
+							kind: "preset",
+							ref: { trackId, elementId: element.id },
+						}),
+					)}
+				>
+					프리셋으로 저장
+				</ContextMenuItem>
+			)}
+			{hasStack && (hasLook || isMultiple) && (
+				<ContextMenuItem onClick={open(clearEffects)}>
+					효과와 움직임 지우기
+				</ContextMenuItem>
+			)}
+			{isMultiple && !element.group && (
+				<ActionMenuItem action="group-selected">한 묶음으로 묶기</ActionMenuItem>
+			)}
+			{element.group && (
+				<ActionMenuItem action="ungroup-selected">묶음 풀기</ActionMenuItem>
+			)}
+			<ContextMenuItem onClick={open(() => openDialog({ kind: "template" }))}>
+				템플릿으로 저장
+			</ContextMenuItem>
+		</>
+	);
 }
 
 function CopyMenuItem() {

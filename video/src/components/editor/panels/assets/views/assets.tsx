@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { PanelView } from "@/components/editor/panels/assets/views/base-panel";
 import { MediaDragOverlay } from "@/components/editor/panels/assets/drag-overlay";
 import { DraggableItem } from "@/components/editor/panels/assets/draggable-item";
@@ -121,6 +121,17 @@ export function MediaView() {
 			multiple: true,
 			onFilesSelected: (files) => processFiles({ files }),
 		});
+
+	// 다른 탭에서 단축키로 부르면 이 탭이 열린 뒤에 파일 고르는 창을 띄웁니다.
+	const isImportRequested = useAssetsPanelStore((s) => s.isImportRequested);
+	const clearImportRequest = useAssetsPanelStore((s) => s.clearImportRequest);
+	const openFilePickerRef = useRef(openFilePicker);
+	openFilePickerRef.current = openFilePicker;
+	useEffect(() => {
+		if (!isImportRequested) return;
+		clearImportRequest();
+		openFilePickerRef.current();
+	}, [isImportRequested, clearImportRequest]);
 
 	const handleRemove = ({
 		event,

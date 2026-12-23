@@ -1,146 +1,124 @@
-"use client";
-
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import {
-	type KeyboardShortcut,
-	useKeyboardShortcutsHelp,
-} from "@/actions/use-keyboard-shortcuts-help";
+import { ACTIONS, SHORTCUT_PRESETS, type ShortcutPreset, type TActionWithOptionalArgs } from "@/actions";
 import { useKeybindingsStore } from "@/actions/keybindings-store";
+import { formatShortcut, type KeyboardShortcut, useKeyboardShortcutsHelp } from "@/actions/use-keyboard-shortcuts-help";
 import { Button } from "@/components/ui/button";
-import {
-	Dialog,
-	DialogBody,
-	DialogContent,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { cn } from "@/utils/ui";
 
-export function ShortcutsDialog({
-	isOpen,
-	onOpenChange,
-}: {
-	isOpen: boolean;
-	onOpenChange: (open: boolean) => void;
-}) {
-	const [recordingShortcut, setRecordingShortcut] =
-		useState<KeyboardShortcut | null>(null);
+const PRESETS = Object.entries(SHORTCUT_PRESETS) as [ShortcutPreset, (typeof SHORTCUT_PRESETS)[ShortcutPreset]][];
 
-	const {
-		updateKeybinding,
-		removeKeybinding,
-		getKeybindingString,
-		validateKeybinding,
-		getKeybindingsForAction,
-		setIsRecording,
-		resetToDefaults,
-		isRecording,
-	} = useKeybindingsStore();
-
-	const { shortcuts } = useKeyboardShortcutsHelp();
-
-	const categories = Array.from(new Set(shortcuts.map((s) => s.category)));
+export function ShortcutsDialog({ isOpen, onOpenChange }: { isOpen: boolean; onOpenChange: (open: boolean) => void }) {
+	const { preset, isCustomized } = useKeybindingsStore();
+	const [recording, setRecording] = useState<TActionWithOptionalArgs | null>(null);
+	const [query, setQuery] = useState("");
+	/** 묶음을 바꾸면서 지워진, 직접 바꾼 키들. 창을 닫기 전까지 되돌릴 수 있습니다. */
+	const [lost, setLost] = useState<Pick<ReturnType<typeof useKeybindingsStore.getState>, "preset" | "keybindings" | "isCustomized"> | null>(null);
+	const changePreset = (next: ShortcutPreset) => {
+		const { keybindings, applyPreset } = useKeybindingsStore.getState();
+		if (isCustomized) setLost({ preset, keybindings, isCustomized });
+		applyPreset(next);
+	};
+	const groups = useKeyboardShortcutsHelp();
+	const word = query.trim().toLowerCase();
+	const matches = ({ description, keys }: KeyboardShortcut) => !word || description.toLowerCase().includes(word) || keys.some((key) => key.join("+").toLowerCase() === word);
 
 	useEffect(() => {
-		if (!isRecording || !recordingShortcut) return;
-
-		const handleKeyDown = (e: KeyboardEvent) => {
-			e.preventDefault();
-			e.stopPropagation();
-
-			const keyString = getKeybindingString(e);
-			if (keyString) {
-				const conflict = validateKeybinding({
-					key: keyString,
-					action: recordingShortcut.action,
-				});
-				if (conflict) {
-					toast.error(
-						`「${keyString}」 키는 이미 다른 동작에 쓰이고 있습니다.`,
-					);
-					setRecordingShortcut(null);
-					return;
-				}
-
-				const oldKeys = getKeybindingsForAction(recordingShortcut.action);
-				for (const key of oldKeys) {
-					removeKeybinding(key);
-				}
-
-				updateKeybinding({
-					key: keyString,
-					action: recordingShortcut.action,
-				});
-
-				setIsRecording(false);
-				setRecordingShortcut(null);
-			}
+		if (!recording) return;
+		const store = useKeybindingsStore.getState();
+		store.setIsRecording(true);
+		const stop = () => setRecording(null);
+		const onKeyDown = (event: KeyboardEvent) => {
+			event.preventDefault();
+			event.stopPropagation();
+			if (event.key === "Escape") return stop();
+			const key = store.getKeybindingString(event);
+			if (!key) return;
+			const { keybindings } = useKeybindingsStore.getState();
+			const owner = keybindings.get(key);
+			// 새 키로 갈아 끼웁니다. 다른 동작이 쓰던 키면 그 동작에서 가져옵니다.
+			const next = new Map([...keybindings].filter(([other, action]) => other !== key && action !== recording));
+			next.set(key, recording);
+			useKeybindingsStore.setState({ keybindings: next, isCustomized: true });
+			if (owner && owner !== recording) toast.info(`${formatShortcut(key).join("+")} 키를 「${ACTIONS[owner].description}」에서 가져왔습니다.`);
+			stop();
 		};
-
-		const handleClickOutside = () => {
-			setRecordingShortcut(null);
-			setIsRecording(false);
-		};
-
-		document.addEventListener("keydown", handleKeyDown);
-		document.addEventListener("click", handleClickOutside);
-
+		document.addEventListener("keydown", onKeyDown, { capture: true });
+		document.addEventListener("click", stop);
 		return () => {
-			document.removeEventListener("keydown", handleKeyDown);
-			document.removeEventListener("click", handleClickOutside);
+			store.setIsRecording(false);
+			document.removeEventListener("keydown", onKeyDown, { capture: true });
+			document.removeEventListener("click", stop);
 		};
-	}, [
-		recordingShortcut,
-		getKeybindingString,
-		updateKeybinding,
-		removeKeybinding,
-		validateKeybinding,
-		getKeybindingsForAction,
-		setIsRecording,
-		isRecording,
-	]);
-
-	const handleStartRecording = (shortcut: KeyboardShortcut) => {
-		setRecordingShortcut(shortcut);
-		setIsRecording(true);
-	};
+	}, [recording]);
 
 	return (
-		<Dialog open={isOpen} onOpenChange={onOpenChange}>
-			<DialogContent className="flex max-h-[80vh] max-w-2xl flex-col p-0">
+		<Dialog
+			open={isOpen}
+			onOpenChange={(open) => {
+				setRecording(null);
+				setLost(null);
+				onOpenChange(open);
+			}}
+		>
+			<DialogContent className="flex max-h-[80vh] max-w-2xl flex-col p-0" onEscapeKeyDown={(event) => recording && event.preventDefault()}>
 				<DialogHeader>
 					<DialogTitle>단축키</DialogTitle>
+					<DialogDescription>손에 익은 프로그램의 단축키로 한 번에 바꿀 수 있습니다. 키를 누르면 하나씩 바꿀 수도 있습니다.</DialogDescription>
 				</DialogHeader>
-
-				<DialogBody className="scrollbar-thin grow overflow-y-auto">
-					<div className="flex flex-col gap-6">
-						{categories.map((category) => (
-							<div key={category} className="flex flex-col gap-1">
-								<h3 className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-									{category}
-								</h3>
-								<div className="flex flex-col gap-1">
-									{shortcuts
-										.filter((shortcut) => shortcut.category === category)
-										.map((shortcut) => (
-											<ShortcutItem
-												key={shortcut.action}
-												shortcut={shortcut}
-												isRecording={
-													shortcut.action === recordingShortcut?.action
-												}
-												onStartRecording={() => handleStartRecording(shortcut)}
-											/>
-										))}
-								</div>
-							</div>
+				<DialogBody className="scrollbar-thin flex grow flex-col gap-4 overflow-y-auto">
+					<div role="radiogroup" aria-label="단축키 묶음" className="grid grid-cols-3 gap-2">
+						{PRESETS.map(([id, { name }]) => (
+							<Button key={id} role="radio" aria-checked={id === preset} variant={id === preset ? "default" : "outline"} onClick={() => (id !== preset || isCustomized) && changePreset(id)}>
+								{name}
+								{id === preset && isCustomized && " (바꿈)"}
+							</Button>
 						))}
 					</div>
+					<p className="text-muted-foreground text-xs leading-relaxed">{SHORTCUT_PRESETS[preset].note}</p>
+					{lost && (
+						<div role="status" className="bg-accent flex items-center justify-between gap-2 rounded-md px-3 py-2 text-sm">
+							직접 바꿨던 키를 지웠습니다.
+							<Button
+								size="sm"
+								variant="outline"
+								onClick={() => {
+									useKeybindingsStore.setState(lost);
+									setLost(null);
+								}}
+							>
+								되돌리기
+							</Button>
+						</div>
+					)}
+					<Input size="sm" type="search" placeholder="동작이나 키 찾기 (예: 자르기, Ctrl+K)" aria-label="단축키 찾기" value={query} onChange={(event) => setQuery(event.target.value)} />
+					{groups.map(([name, shortcuts]) => {
+						const shown = shortcuts.filter(matches);
+						return (
+							shown.length > 0 && (
+								<section key={name} className="flex flex-col gap-1">
+									<h3 className="text-muted-foreground text-xs font-semibold">{name}</h3>
+									{shown.map((shortcut) => (
+										<ShortcutItem key={shortcut.action} shortcut={shortcut} isRecording={shortcut.action === recording} onRecord={() => setRecording(shortcut.action)} />
+									))}
+								</section>
+							)
+						);
+					})}
 				</DialogBody>
 				<DialogFooter>
-					<Button variant="destructive" onClick={resetToDefaults}>
-						처음 값으로
+					<Button variant="outline" disabled={!isCustomized} onClick={() => changePreset(preset)}>
+						{SHORTCUT_PRESETS[preset].name} 처음 값으로
+					</Button>
+					<Button
+						onClick={() => {
+							setLost(null);
+							onOpenChange(false);
+						}}
+					>
+						닫기
 					</Button>
 				</DialogFooter>
 			</DialogContent>
@@ -148,85 +126,24 @@ export function ShortcutsDialog({
 	);
 }
 
-function ShortcutItem({
-	shortcut,
-	isRecording,
-	onStartRecording,
-}: {
-	shortcut: KeyboardShortcut;
-	isRecording: boolean;
-	onStartRecording: (params: { shortcut: KeyboardShortcut }) => void;
-}) {
-	const displayKeys = shortcut.keys.filter((key: string) => {
-		if (
-			key.includes("Cmd") &&
-			shortcut.keys.includes(key.replace("Cmd", "Ctrl"))
-		)
-			return false;
-
-		return true;
-	});
-
+function ShortcutItem({ shortcut: { keys, description }, isRecording, onRecord }: { shortcut: KeyboardShortcut; isRecording: boolean; onRecord: () => void }) {
+	const label = keys.map((key) => key.join(" + ")).join("  또는  ") || "없음";
 	return (
-		<div className="flex items-center justify-between">
-			<div className="flex items-center gap-3">
-				{shortcut.icon && (
-					<div className="text-muted-foreground">{shortcut.icon}</div>
-				)}
-				<span className="text-sm">{shortcut.description}</span>
-			</div>
-			<div className="flex items-center gap-2">
-				{displayKeys.map((key: string, index: number) => (
-					<div key={key} className="flex items-center gap-2">
-						<div className="flex items-center gap-1">
-							{key.split("+").map((keyPart: string, partIndex: number) => {
-								const keyId = `${shortcut.id}-${index}-${partIndex}`;
-								return (
-									<EditableShortcutKey
-										key={keyId}
-										isRecording={isRecording}
-										onStartRecording={() => onStartRecording({ shortcut })}
-									>
-										{keyPart}
-									</EditableShortcutKey>
-								);
-							})}
-						</div>
-						{index < displayKeys.length - 1 && (
-							<span className="text-muted-foreground text-xs">또는</span>
-						)}
-					</div>
-				))}
-			</div>
+		<div className="flex min-h-8 items-center justify-between gap-3">
+			<span className="text-sm">{description}</span>
+			<Button
+				variant="outline"
+				size="sm"
+				aria-label={`${description} 단축키 바꾸기, 지금은 ${label}`}
+				title="눌러서 단축키 바꾸기"
+				className={cn("shrink-0", keys.length === 0 && "text-muted-foreground", isRecording && "border-primary text-primary")}
+				onClick={(event) => {
+					event.stopPropagation();
+					onRecord();
+				}}
+			>
+				{isRecording ? "새 키를 누르세요 (취소 Esc)" : label}
+			</Button>
 		</div>
-	);
-}
-
-function EditableShortcutKey({
-	children,
-	isRecording,
-	onStartRecording,
-}: {
-	children: React.ReactNode;
-	isRecording: boolean;
-	onStartRecording: () => void;
-}) {
-	const handleClick = (e: React.MouseEvent) => {
-		e.preventDefault();
-		e.stopPropagation();
-		onStartRecording();
-	};
-
-	return (
-		<Button
-			variant="outline"
-			size="sm"
-			onClick={handleClick}
-			title={
-				isRecording ? "원하는 키를 누르세요..." : "눌러서 단축키 바꾸기"
-			}
-		>
-			{children}
-		</Button>
 	);
 }

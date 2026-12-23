@@ -9,13 +9,14 @@ import {
 	MagicWand05Icon,
 	TextIcon,
 	Settings01Icon,
-	ColorsIcon,
+	DashboardSquare01Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 
 export const TAB_KEYS = [
 	"media",
 	"text",
+	"templates",
 	"stickers",
 	"effects",
 	"transitions",
@@ -39,6 +40,10 @@ export const tabs = {
 	text: {
 		icon: createHugeiconsIcon({ icon: TextIcon }),
 		label: "글자",
+	},
+	templates: {
+		icon: createHugeiconsIcon({ icon: DashboardSquare01Icon }),
+		label: "템플릿",
 	},
 	stickers: {
 		icon: createHugeiconsIcon({ icon: Happy01Icon }),
@@ -75,6 +80,10 @@ interface AssetsPanelStore {
 	highlightMediaId: string | null;
 	requestRevealMedia: (mediaId: string) => void;
 	clearHighlight: () => void;
+	/** 파일 탭을 열고 파일 고르는 창을 띄우라는 요청 */
+	isImportRequested: boolean;
+	requestImport: () => void;
+	clearImportRequest: () => void;
 
 	/* Media */
 	mediaViewMode: MediaViewMode;
@@ -93,6 +102,9 @@ export const useAssetsPanelStore = create<AssetsPanelStore>()(
 			requestRevealMedia: (mediaId) =>
 				set({ activeTab: "media", highlightMediaId: mediaId }),
 			clearHighlight: () => set({ highlightMediaId: null }),
+			isImportRequested: false,
+			requestImport: () => set({ activeTab: "media", isImportRequested: true }),
+			clearImportRequest: () => set({ isImportRequested: false }),
 			mediaViewMode: "grid",
 			setMediaViewMode: (mode) => set({ mediaViewMode: mode }),
 			mediaSortBy: "name",

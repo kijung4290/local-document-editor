@@ -8,7 +8,9 @@ import { editCode, getCode } from "@/code-effects/store";
 import { useElementPlayhead } from "@/components/editor/panels/properties/hooks/use-element-playhead";
 import { useKeyframedParamProperty } from "@/components/editor/panels/properties/hooks/use-keyframed-param-property";
 import type { Effect } from "@/effects/types";
-import type { EffectElement, VisualElement } from "@/timeline";
+import type { EffectElement, TimelineElement, VisualElement } from "@/timeline";
+import { openDialog } from "@/presets/attributes";
+import { duplicateEffect, hasMotion, resetEffect } from "@/presets/preset";
 import { effectsRegistry } from "@/effects";
 import { useEditor } from "@/editor/use-editor";
 import { useElementPreview } from "@/timeline/hooks/use-element-preview";
@@ -28,6 +30,9 @@ import {
 	ViewOffSlashIcon,
 	MagicWand05Icon,
 	SourceCodeIcon,
+	Copy01Icon,
+	FloppyDiskIcon,
+	RefreshIcon,
 } from "@hugeicons/core-free-icons";
 import { cn } from "@/utils/ui";
 import { Separator } from "@/components/ui/separator";
@@ -75,11 +80,12 @@ export function StandaloneEffectTab({
 	);
 }
 
+/** 프리미어의 효과 컨트롤. 클립이나 조정 레이어에 쌓인 효과를 위에서부터 차례대로 보여 줍니다. */
 export function ClipEffectsTab({
 	element,
 	trackId,
 }: {
-	element: VisualElement;
+	element: VisualElement | EffectElement;
 	trackId: string;
 }) {
 	const [dragIndex, setDragIndex] = useState<number | null>(null);
@@ -92,10 +98,14 @@ export function ClipEffectsTab({
 	});
 
 	const effects: Effect[] = element.effects ?? [];
+	const change = (patch: Partial<TimelineElement>) =>
+		editor.timeline.updateElements({
+			updates: [{ trackId, elementId: element.id, patch }],
+		});
 
 	const getRenderParams = ({ effectId }: { effectId: string }): ParamValues => {
 		return (
-			(renderElement as VisualElement).effects?.find((ef) => ef.id === effectId)
+			renderElement.effects?.find((ef) => ef.id === effectId)
 				?.params ??
 			effects.find((ef) => ef.id === effectId)?.params ??
 			{}
@@ -106,9 +116,7 @@ export function ClipEffectsTab({
 		(effectId: string) =>
 		(key: string) =>
 		(value: number | string | boolean) => {
-			const updatedEffects = (
-				(renderElement as VisualElement).effects ?? []
-			).map((existing) =>
+			const updatedEffects = (renderElement.effects ?? []).map((existing) =>
 				existing.id !== effectId
 					? existing
 					: { ...existing, params: { ...existing.params, [key]: value } },
@@ -149,8 +157,25 @@ export function ClipEffectsTab({
 
 	return (
 		<div className="flex flex-col h-full">
-			<div className="border-b px-3.5 h-11 shrink-0 flex items-center">
-				<SectionTitle>효과</SectionTitle>
+			<div className="border-b pl-3.5 pr-2 h-11 shrink-0 flex items-center justify-between">
+				<SectionTitle>
+					{element.type === "effect" ? "조정 레이어 효과" : "효과"}
+				</SectionTitle>
+				<Button
+					size="sm"
+					variant="ghost"
+					disabled={effects.length === 0 && !hasMotion(element)}
+					title="효과와 움직임을 이름 붙여 저장해 두고 다른 클립에 씁니다."
+					onClick={() =>
+						openDialog({
+							kind: "preset",
+							ref: { trackId, elementId: element.id },
+						})
+					}
+				>
+					<HugeiconsIcon icon={FloppyDiskIcon} />
+					프리셋으로 저장
+				</Button>
 			</div>
 			{effects.length === 0 ? (
 				<EmptyView />
@@ -183,10 +208,12 @@ export function ClipEffectsTab({
 							>
 								<EffectSection
 									effect={effect}
-									clip={{ element: renderElement as VisualElement, trackId }}
+									clip={{ element: renderElement, trackId }}
 									renderParams={getRenderParams({ effectId: effect.id })}
 									previewParam={buildPreviewParam(effect.id)}
 									onCommit={commit}
+									onReset={() => change(resetEffect(element, effect.id))}
+									onDuplicate={() => change(duplicateEffect(element, effect.id))}
 									onToggle={() =>
 										editor.timeline.toggleClipEffect({
 											trackId,
@@ -224,7 +251,7 @@ function EmptyView() {
 			<div className="flex flex-col gap-2">
 				<h3 className="font-medium text-foreground">효과가 없습니다</h3>
 				<p className="text-muted-foreground text-sm text-balance max-w-44">
-					왼쪽 효과 목록에서 골라 넣으세요.
+					왼쪽 효과 목록에서 더블클릭하거나 클립 위에 끌어 놓으세요.
 				</p>
 			</div>
 			<Button
@@ -272,7 +299,7 @@ function KeyframedEffectParam({
 			value={value}
 			onPreview={animated.onPreview}
 			onCommit={animated.onCommit}
-			keyframe={{ isActive: animated.isKeyframedAtTime, isDisabled: !isPlayheadWithinElementRange, onToggle: animated.toggleKeyframe }}
+			keyframe={{ isActive: animated.isKeyframedAtTime, isDisabled: !isPlayheadWithinElementRange, onToggle: animated.toggleKeyframe, onPrevious: animated.goToPrevious, onNext: animated.goToNext }}
 		/>
 	);
 }
@@ -283,6 +310,8 @@ function EffectSection({
 	renderParams,
 	previewParam,
 	onCommit,
+	onReset,
+	onDuplicate,
 	onToggle,
 	onRemove,
 }: {
@@ -292,6 +321,8 @@ function EffectSection({
 	renderParams: ParamValues;
 	previewParam: (key: string) => (value: number | string | boolean) => void;
 	onCommit: () => void;
+	onReset?: () => void;
+	onDuplicate?: () => void;
 	onToggle?: () => void;
 	onRemove?: () => void;
 }) {
@@ -309,6 +340,16 @@ function EffectSection({
 						{getCode(effect.type) && (
 							<Button variant="ghost" size="icon" aria-label="효과 코드 보기" title="코드 보기" onClick={() => editCode(effect.type, getCode(effect.type)?.code ?? "")}>
 								<HugeiconsIcon icon={SourceCodeIcon} />
+							</Button>
+						)}
+						{onReset && (
+							<Button variant="ghost" size="icon" aria-label={`${definition.name} 처음 값으로`} title="처음 값으로 (키프레임도 지움)" onClick={onReset}>
+								<HugeiconsIcon icon={RefreshIcon} />
+							</Button>
+						)}
+						{onDuplicate && (
+							<Button variant="ghost" size="icon" aria-label={`${definition.name} 복제`} title="효과 복제" onClick={onDuplicate}>
+								<HugeiconsIcon icon={Copy01Icon} />
 							</Button>
 						)}
 						{onToggle && (

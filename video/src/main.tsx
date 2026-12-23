@@ -7,8 +7,10 @@ import Editor from "@/app/editor/[project_id]/page";
 import Projects from "@/app/projects/page";
 import { usePath } from "@/shims/navigation";
 import { useCodeStore } from "@/code-effects/store";
+import { registerFonts } from "@/text/fonts";
 
 function App() { return usePath().startsWith("/editor/") ? <Editor /> : <Projects />; }
+registerFonts();
 // 디스크가 모자랄 때 편집하던 영상이 저절로 지워지지 않게 합니다.
 void navigator.storage?.persist?.();
 createRoot(document.getElementById("root")!).render(<ThemeProvider attribute="class" defaultTheme="system"><TooltipProvider><App /><Toaster /></TooltipProvider></ThemeProvider>);

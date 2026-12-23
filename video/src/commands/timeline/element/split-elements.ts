@@ -6,6 +6,7 @@ import {
 import type { SceneTracks, TimelineElement } from "@/timeline";
 import { generateUUID } from "@/utils/id";
 import { EditorCore } from "@/core";
+import { createGroupRenamer } from "@/templates/group";
 import { isRetimableElement } from "@/timeline";
 import { splitAnimationsAtTime } from "@/animation";
 import { getSourceSpanAtClipTime } from "@/retime";
@@ -46,6 +47,7 @@ export class SplitElementsCommand extends Command {
 		const editor = EditorCore.getInstance();
 		this.savedState = editor.scenes.getActiveScene().tracks;
 		this.rightSideElements = [];
+		const renameGroup = createGroupRenamer();
 
 		const splitTrack = <
 			TTrack extends { id: string; elements: TimelineElement[] },
@@ -176,7 +178,7 @@ export class SplitElementsCommand extends Command {
 							...(retimeRef !== undefined ? { retime: retimeRef } : {}),
 						},
 						{
-							...element,
+							...renameGroup(element),
 							id: secondElementId,
 							transitionIn: undefined,
 							startTime: this.splitTime,

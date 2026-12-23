@@ -38,7 +38,7 @@ const defaultTextElement: Omit<TextElement, "id"> = {
 	params: {
 		content: "Default text",
 		fontSize: 15,
-		fontFamily: "Arial",
+		fontFamily: "Pretendard",
 		color: "#ffffff",
 		textAlign: "center",
 		fontWeight: "normal",

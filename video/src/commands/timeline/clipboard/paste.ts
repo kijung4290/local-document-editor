@@ -4,6 +4,7 @@ import {
 	type CommandResult,
 } from "@/commands/base-command";
 import { EditorCore } from "@/core";
+import { createGroupRenamer } from "@/templates/group";
 import type { SceneTracks, TimelineElement } from "@/timeline";
 import type { ElementClipboardItem } from "@/clipboard";
 import { generateUUID } from "@/utils/id";
@@ -55,6 +56,7 @@ export class PasteCommand extends Command {
 		);
 
 		let updatedTracks = this.savedState;
+		const renameGroup = createGroupRenamer();
 		const itemsByTrackId = groupClipboardItemsByTrackId({
 			clipboardItems: this.clipboardItems,
 		});
@@ -64,7 +66,7 @@ export class PasteCommand extends Command {
 				items,
 				minStart,
 				time: this.time,
-			});
+			}).map(renameGroup);
 
 			if (elementsToAdd.length === 0) {
 				continue;

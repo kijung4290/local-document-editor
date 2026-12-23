@@ -3,6 +3,7 @@
 import { useEditor } from "@/editor/use-editor";
 import {
 	buildGraphicParamPath,
+	getElementKeyframes,
 	getKeyframeAtTime,
 	hasKeyframesForPath,
 	upsertPathKeyframe,
@@ -17,7 +18,7 @@ import {
 	type ParamDefinition,
 } from "@/params";
 import type { TimelineElement } from "@/timeline";
-import type { MediaTime } from "@/wasm";
+import { addMediaTime, type MediaTime, subMediaTime } from "@/wasm";
 
 export interface KeyframedParamPropertyResult {
 	hasAnimatedKeyframes: boolean;
@@ -26,6 +27,8 @@ export interface KeyframedParamPropertyResult {
 	onPreview: (value: number | string | boolean) => void;
 	onCommit: () => void;
 	toggleKeyframe: () => void;
+	goToPrevious: (() => void) | null;
+	goToNext: (() => void) | null;
 }
 
 export function useKeyframedParamProperty({
@@ -142,7 +145,24 @@ export function useKeyframedParamProperty({
 		});
 	};
 
+	const times = getElementKeyframes({ animations })
+		.filter((keyframe) => keyframe.propertyPath === resolvedPropertyPath)
+		.map((keyframe) => keyframe.time)
+		.sort((a, b) => a - b);
+	const goTo = (time: MediaTime | undefined) =>
+		time === undefined || !isPlayheadWithinElementRange
+			? null
+			: () =>
+					editor.playback.seek({
+						time: addMediaTime({
+							a: editor.playback.getCurrentTime(),
+							b: subMediaTime({ a: time, b: localTime }),
+						}),
+					});
+
 	return {
+		goToPrevious: goTo(times.findLast((time) => time < localTime)),
+		goToNext: goTo(times.find((time) => time > localTime)),
 		hasAnimatedKeyframes,
 		isKeyframedAtTime,
 		keyframeIdAtTime,

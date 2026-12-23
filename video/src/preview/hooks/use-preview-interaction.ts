@@ -1,5 +1,6 @@
 import { useEffect, useReducer, useState } from "react";
 import { useEditor } from "@/editor/use-editor";
+import { expandGroups } from "@/templates/group";
 import { useCommittedRef } from "@/hooks/use-committed-ref";
 import { useShiftKey } from "@/hooks/use-shift-key";
 import { usePreviewViewport } from "@/preview/components/preview-viewport";
@@ -40,7 +41,10 @@ export function usePreviewInteraction({
 		selection: {
 			getSelected: () => editor.selection.getSelectedElements(),
 			setSelected: (elements) =>
-				editor.selection.setSelectedElements({ elements: [...elements] }),
+				editor.selection.setSelectedElements({
+					elements: expandGroups(elements),
+				}),
+			withGroup: (ref) => expandGroups([ref]),
 			clearSelection: () => editor.selection.clearSelection(),
 		},
 		timeline: {

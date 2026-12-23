@@ -45,7 +45,6 @@ import {
 	RemoveKeyframeCommand,
 	RetimeKeyframeCommand,
 	UpdateScalarKeyframeCurveCommand,
-	AddClipEffectCommand,
 	DeleteFreeformPathMaskPointsCommand,
 	InsertFreeformPathMaskPointCommand,
 	RemoveClipEffectCommand,
@@ -295,24 +294,6 @@ export class TimelineManager {
 		} else {
 			command.execute();
 		}
-	}
-
-	addClipEffect({
-		trackId,
-		elementId,
-		effectType,
-	}: {
-		trackId: string;
-		elementId: string;
-		effectType: string;
-	}): string {
-		const command = new AddClipEffectCommand({
-			trackId,
-			elementId,
-			effectType,
-		});
-		this.editor.command.execute({ command });
-		return command.getEffectId() ?? "";
 	}
 
 	removeClipEffect({
@@ -726,6 +707,9 @@ export class TimelineManager {
 				const mergedOverlay = {
 					...existingOverlay,
 					...elementUpdates,
+					...(elementUpdates.params && {
+						params: { ...existingOverlay?.params, ...elementUpdates.params },
+					}),
 				} as Partial<TimelineElement>;
 				this.previewOverlay.set(elementId, mergedOverlay);
 			}
@@ -782,7 +766,11 @@ export class TimelineManager {
 			const nextElements = track.elements.map((element) => {
 				const overlay = this.previewOverlay.get(element.id);
 				return overlay
-					? ({ ...element, ...overlay } as TimelineElement)
+					? ({
+							...element,
+							...overlay,
+							params: { ...element.params, ...overlay.params },
+						} as TimelineElement)
 					: element;
 			});
 

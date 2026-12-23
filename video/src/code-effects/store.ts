@@ -77,6 +77,20 @@ export function saveCode(type: string | null, code: string): string {
 	return entry.type;
 }
 
+/** 파일에 함께 담을, 직접 만든 효과의 코드. 앱에 들어 있는 견본은 빼고 돌려줍니다. */
+export const pickOwnCodes = (types: readonly string[]) => useCodeStore.getState().entries.filter((entry) => !entry.builtIn && types.includes(entry.type)).map(({ type, code }) => ({ type, code }));
+
+/** 다른 컴퓨터에서 온 효과 코드를 같은 이름으로 넣습니다. 이미 있거나, 직접 만든 효과의 이름(my-)이 아니거나, 읽을 수 없는 코드는 넣지 않습니다. */
+export function installCodes(codes: readonly { type: string; code: string }[]): void {
+	const added = codes
+		.filter(({ type }) => type.startsWith("my-") && !getCode(type) && !effectsRegistry.has(type))
+		.map(({ type, code }) => toEntry(type, code, false))
+		.filter((entry) => entry.parsed);
+	if (added.length === 0) return;
+	commit([...useCodeStore.getState().entries, ...added]);
+	added.forEach(register);
+}
+
 export function removeCode(type: string): void {
 	commit(useCodeStore.getState().entries.filter((entry) => entry.builtIn || entry.type !== type));
 }

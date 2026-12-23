@@ -26,7 +26,7 @@ import {
 	getElementParam,
 } from "@/params/registry";
 import type { TimelineElement } from "@/timeline";
-import { isVisualElement } from "@/timeline/element-utils";
+import { hasEffectStack } from "@/timeline/element-utils";
 
 export interface AnimationPathDescriptor {
 	channelLayout: ParamChannelLayout;
@@ -141,7 +141,7 @@ function buildEffectParamDescriptor({
 	effectId: string;
 	paramKey: string;
 }): AnimationPathDescriptor | null {
-	if (element.type === "effect") {
+	if (element.type === "effect" && !element.effects) {
 		if (effectId !== LAYER_EFFECT_ID) return null;
 		registerDefaultEffects();
 		const layerParam = effectsRegistry.get(element.effectType).params.find((candidate) => candidate.key === paramKey);
@@ -149,7 +149,7 @@ function buildEffectParamDescriptor({
 			? buildParamDescriptor({ param: layerParam, baseParams: element.params, setParams: (params) => ({ ...element, params }) })
 			: null;
 	}
-	if (!isVisualElement(element)) {
+	if (!hasEffectStack(element)) {
 		return null;
 	}
 

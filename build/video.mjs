@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
+import { addFonts } from './fonts.mjs';
 import { replaceRequired } from './patch.mjs';
 
 const project = fileURLToPath(new URL('../', import.meta.url));
@@ -35,7 +36,7 @@ export * from "./node_modules/opencut-wasm/opencut_wasm_bg.js";`,
   },
 };
 
-async function licenseText(inputs) {
+async function licenseText(inputs, fontLicenses) {
   const names = [...new Set(Object.keys(inputs).filter((file) => file.includes('node_modules/')).map((file) => {
     const parts = file.split('node_modules/').pop().split('/');
     return parts.slice(0, parts[0].startsWith('@') ? 2 : 1).join('/');
@@ -48,7 +49,7 @@ async function licenseText(inputs) {
     const source = typeof manifest.repository === 'string' ? manifest.repository : manifest.repository?.url ?? manifest.homepage ?? '';
     sections.push(`${name} ${manifest.version} (${manifest.license})\n${source}\n\n${file ? await readFile(join(folder, file), 'utf8') : ''}`);
   }
-  return sections.map((section) => section.trim()).join(`\n\n${'-'.repeat(72)}\n\n`) + '\n';
+  return [...sections, ...fontLicenses].map((section) => section.trim()).join(`\n\n${'-'.repeat(72)}\n\n`) + '\n';
 }
 
 // 편집기를 target 폴더에 만듭니다. 앱은 이 폴더를 genoffice-app://video/ 주소로 엽니다.
@@ -85,7 +86,7 @@ export async function buildVideo(target) {
   await cp(join(root, 'public'), target, { recursive: true });
   await cp(join(root, 'index.html'), join(target, 'index.html'));
   await cp(join(project, 'ui', 'PretendardVariable.woff2'), join(target, 'PretendardVariable.woff2'));
-  await writeFile(join(target, 'LICENSES.txt'), await licenseText(metafile.inputs));
+  await writeFile(join(target, 'LICENSES.txt'), await licenseText(metafile.inputs, await addFonts(join(target, 'fonts'))));
 }
 
 // 아래 세 함수는 문자열로 바뀌어 앱의 메인 프로세스 코드에 들어갑니다. 바깥 변수를 쓰지 않습니다.

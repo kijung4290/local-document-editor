@@ -19,12 +19,15 @@ import {
 	type ImageElement,
 	type MaskableElement,
 	type RetimableElement,
+	type EffectElement,
 	type VisualElement,
 	type UploadAudioElement,
 } from "@/timeline";
 import { DEFAULTS } from "@/timeline/defaults";
 import type { MediaType } from "@/media/types";
-import { buildDefaultEffectInstance, effectsRegistry } from "@/effects";
+import { LAYER_EFFECT_ID } from "@/animation/effect-param-channel";
+import { ADJUSTMENT_LAYER, buildDefaultEffectInstance, effectsRegistry } from "@/effects";
+import type { Effect } from "@/effects/types";
 import { buildDefaultGraphicInstance } from "@/graphics";
 import type { ParamValues } from "@/params";
 import {
@@ -44,6 +47,30 @@ export function isVisualElement(
 	element: TimelineElement,
 ): element is VisualElement {
 	return (VISUAL_ELEMENT_TYPES as readonly string[]).includes(element.type);
+}
+
+/** 효과를 여러 개 쌓을 수 있는 조각인지. 조정 레이어도 포함합니다. */
+export function hasEffectStack(
+	element: TimelineElement,
+): element is VisualElement | EffectElement {
+	return (
+		isVisualElement(element) ||
+		(element.type === "effect" && element.effects !== undefined)
+	);
+}
+
+/** 효과 조각이 거는 효과들. 효과 하나짜리 조각도 목록으로 돌려줍니다. */
+export function getLayerEffects(element: EffectElement): Effect[] {
+	return (
+		element.effects ?? [
+			{
+				id: LAYER_EFFECT_ID,
+				type: element.effectType,
+				params: element.params,
+				enabled: true,
+			},
+		]
+	);
 }
 
 export function isMaskableElement(
@@ -137,6 +164,29 @@ export function buildEffectElement({
 		effectType,
 		params: instance.params,
 		duration: duration ?? DEFAULT_NEW_ELEMENT_DURATION,
+		startTime,
+		trimStart: ZERO_MEDIA_TIME,
+		trimEnd: ZERO_MEDIA_TIME,
+	};
+}
+
+/** 아래에 있는 모든 트랙에 효과를 거는 빈 조각 */
+export function buildAdjustmentLayer({
+	startTime,
+	duration = DEFAULT_NEW_ELEMENT_DURATION,
+	effects = [],
+}: {
+	startTime: MediaTime;
+	duration?: MediaTime;
+	effects?: Effect[];
+}): CreateEffectElement {
+	return {
+		type: "effect",
+		name: "조정 레이어",
+		effectType: ADJUSTMENT_LAYER,
+		effects,
+		params: {},
+		duration,
 		startTime,
 		trimStart: ZERO_MEDIA_TIME,
 		trimEnd: ZERO_MEDIA_TIME,

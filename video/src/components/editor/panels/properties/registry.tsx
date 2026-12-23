@@ -166,7 +166,7 @@ function buildMasksTab({
 function buildClipEffectsTab({
 	element,
 }: {
-	element: VisualElement;
+	element: VisualElement | EffectElement;
 }): PropertiesTabDef {
 	return {
 		id: "effects",
@@ -345,7 +345,11 @@ function getEffectConfig({
 }): ElementPropertiesConfig {
 	return {
 		defaultTab: "effects",
-		tabs: [buildStandaloneEffectTab({ element })],
+		tabs: [
+			element.effects
+				? buildClipEffectsTab({ element })
+				: buildStandaloneEffectTab({ element }),
+		],
 	};
 }
 

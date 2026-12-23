@@ -105,6 +105,8 @@ function ElementParamField({
 							isActive: animatedParam.isKeyframedAtTime,
 							isDisabled: !isPlayheadWithinElementRange,
 							onToggle: animatedParam.toggleKeyframe,
+							onPrevious: animatedParam.goToPrevious,
+							onNext: animatedParam.goToNext,
 						}
 			}
 		/>

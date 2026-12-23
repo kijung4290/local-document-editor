@@ -1,6 +1,6 @@
 import { Command, type CommandResult } from "@/commands/base-command";
 import { EditorCore } from "@/core";
-import { isVisualElement, updateElementInSceneTracks } from "@/timeline";
+import { hasEffectStack, updateElementInSceneTracks } from "@/timeline";
 import type { SceneTracks, VisualElement } from "@/timeline";
 
 export function toggleEffectOnElement({
@@ -46,7 +46,7 @@ export class ToggleClipEffectCommand extends Command {
 			tracks: this.savedState,
 			trackId: this.trackId,
 			elementId: this.elementId,
-			elementPredicate: isVisualElement,
+			elementPredicate: hasEffectStack,
 		update: (element) => {
 			return toggleEffectOnElement({
 				element: element as VisualElement,

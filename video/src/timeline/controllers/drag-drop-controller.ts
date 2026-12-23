@@ -1,4 +1,8 @@
 import { addEffectLayer, applyTransition } from "@/code-effects/apply";
+import { addAdjustmentLayer, addEffectToClips, applyPreset } from "@/presets/apply";
+import { findPreset } from "@/presets/store";
+import { findTemplate } from "@/templates/store";
+import { insertTemplate, templateLength } from "@/templates/template";
 import { hasArea } from "@/code-effects/area";
 import { effectsRegistry } from "@/effects/registry";
 import { toast } from "sonner";
@@ -16,7 +20,6 @@ import {
 	buildGraphicElement,
 	buildStickerElement,
 	buildElementFromMedia,
-	buildEffectElement,
 } from "@/timeline/element-utils";
 import { AddTrackCommand, InsertElementCommand } from "@/commands/timeline";
 import { BatchCommand } from "@/commands";
@@ -34,7 +37,7 @@ import type {
 import type { TimelineDragData } from "@/timeline/drag";
 import type { MediaAsset } from "@/media/types";
 import type { ProcessedMediaAsset } from "@/media/processing";
-import { roundFrameTime, type MediaTime } from "@/wasm";
+import { roundFrameTime, roundMediaTime, type MediaTime } from "@/wasm";
 
 // --- Config ---
 
@@ -57,11 +60,6 @@ export interface DragDropConfig {
 	insertElement: (args: {
 		placement: { mode: "explicit"; trackId: string };
 		element: CreateTimelineElement;
-	}) => void;
-	addClipEffect: (args: {
-		trackId: string;
-		elementId: string;
-		effectType: string;
 	}) => void;
 }
 
@@ -99,7 +97,10 @@ function elementTypeFromDrag({
 		case "sticker":
 			return "sticker";
 		case "effect":
+		case "preset":
 			return "effect";
+		case "template":
+			return "text";
 		case "media":
 			return dragData.mediaType;
 	}
@@ -110,7 +111,7 @@ function getTargetElementTypesForDrag({
 }: {
 	dragData: TimelineDragData;
 }): string[] | undefined {
-	if (dragData.type === "effect") return dragData.targetElementTypes;
+	if (dragData.type === "effect" || dragData.type === "preset") return [...dragData.targetElementTypes];
 	if (dragData.type === "media") return dragData.targetElementTypes;
 	return undefined;
 }
@@ -122,6 +123,10 @@ function getDurationForDrag({
 	dragData: TimelineDragData;
 	mediaAssets: MediaAsset[];
 }): MediaTime {
+	if (dragData.type === "template") {
+		const template = findTemplate(dragData.id);
+		return template ? roundMediaTime({ time: templateLength(template) }) : DEFAULT_NEW_ELEMENT_DURATION;
+	}
 	if (dragData.type !== "media") return DEFAULT_NEW_ELEMENT_DURATION;
 	const media = mediaAssets.find((asset) => asset.id === dragData.id);
 	return toElementDurationTicks({ seconds: media?.duration });
@@ -375,6 +380,19 @@ export class DragDropController {
 			case "effect":
 				this.executeEffectDrop({ target, dragData });
 				return;
+			case "preset": {
+				const preset = findPreset(dragData.id);
+				if (!preset) return;
+				if (target.targetElement) applyPreset(preset, target.targetElement);
+				else if (preset.effects.length > 0) addAdjustmentLayer({ startTime: target.xPosition, preset });
+				else toast.error("움직임 프리셋은 클립 위에 놓아 주세요.");
+				return;
+			}
+			case "template": {
+				const template = findTemplate(dragData.id);
+				if (template) insertTemplate(template, target.xPosition);
+				return;
+			}
 			case "media":
 				this.executeMediaDrop({ target, dragData });
 				return;
@@ -475,18 +493,9 @@ export class DragDropController {
 		}
 
 		if (target.targetElement) {
-			this.config.addClipEffect({
-				trackId: target.targetElement.trackId,
-				elementId: target.targetElement.elementId,
-				effectType: dragData.effectType,
-			});
+			addEffectToClips(dragData.effectType, target.targetElement);
 			return;
 		}
-
-		const element = buildEffectElement({
-			effectType: dragData.effectType,
-			startTime: target.xPosition,
-		});
 
 		// 모자이크는 여러 개가 겹칠 수 있어, 자리가 없으면 새 줄에 놓습니다.
 		if (hasArea(dragData.effectType)) {
@@ -494,19 +503,7 @@ export class DragDropController {
 			return;
 		}
 
-		const existingEffectTrack = orderedTracks({
-			sceneTracks: this.config.getSceneTracks(),
-		}).find((track) => track.type === "effect");
-
-		if (existingEffectTrack) {
-			this.config.insertElement({
-				placement: { mode: "explicit", trackId: existingEffectTrack.id },
-				element,
-			});
-			return;
-		}
-
-		this.insertAtTarget({ element, target, trackType: "effect" });
+		addAdjustmentLayer({ startTime: target.xPosition, effectType: dragData.effectType });
 	}
 
 	private async executeFileDrop({

@@ -32,6 +32,7 @@ import {
 	SectionHeader,
 	SectionTitle,
 } from "@/components/section";
+import { useActionHandler } from "@/actions/use-action-handler";
 import { useEditor } from "@/editor/use-editor";
 import { DEFAULT_EXPORT_OPTIONS } from "@/export/defaults";
 
@@ -48,6 +49,8 @@ export function ExportButton() {
 	const editor = useEditor();
 	const activeProject = useEditor((e) => e.project.getActiveOrNull());
 	const hasProject = !!activeProject;
+
+	useActionHandler("open-export", () => setIsExportPopoverOpen(hasProject), undefined);
 
 	const handlePopoverOpenChange = ({ open }: { open: boolean }) => {
 		if (!open) {

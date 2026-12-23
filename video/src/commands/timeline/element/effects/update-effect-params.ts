@@ -1,6 +1,6 @@
 import { Command, type CommandResult } from "@/commands/base-command";
 import { EditorCore } from "@/core";
-import { isVisualElement, updateElementInSceneTracks } from "@/timeline";
+import { hasEffectStack, updateElementInSceneTracks } from "@/timeline";
 import type { ParamValues } from "@/params";
 import type { SceneTracks, VisualElement } from "@/timeline";
 
@@ -64,7 +64,7 @@ export class UpdateClipEffectParamsCommand extends Command {
 			tracks: this.savedState,
 			trackId: this.trackId,
 			elementId: this.elementId,
-			elementPredicate: isVisualElement,
+			elementPredicate: hasEffectStack,
 			update: (element) => {
 				return updateEffectParamsOnElement({
 					element: element as VisualElement,

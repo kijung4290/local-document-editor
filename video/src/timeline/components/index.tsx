@@ -30,7 +30,10 @@ import {
 	type ReactNode,
 } from "react";
 import { useContainerSize } from "@/hooks/use-container-size";
-import type { MediaTime } from "@/wasm";
+import { useActionHandler } from "@/actions/use-action-handler";
+import { BASE_TIMELINE_PIXELS_PER_SECOND, TIMELINE_ZOOM_MAX } from "@/timeline/scale";
+import { type MediaTime, TICKS_PER_SECOND } from "@/wasm";
+import { TIMELINE_ZOOM_BUTTON_FACTOR } from "./interaction";
 import type { ElementDragView, DropTarget } from "@/timeline";
 import { TimelineTrackContent } from "./timeline-track";
 import { TimelinePlayhead } from "./timeline-playhead";
@@ -183,6 +186,24 @@ export function Timeline() {
 			tracksScrollRef,
 			rulerScrollRef,
 		});
+	const zoomBy = (factor: number) =>
+		setZoomLevel((zoom) => Math.min(TIMELINE_ZOOM_MAX, Math.max(minZoomLevel, zoom * factor)));
+	useActionHandler("timeline-zoom-in", () => zoomBy(TIMELINE_ZOOM_BUTTON_FACTOR), undefined);
+	useActionHandler("timeline-zoom-out", () => zoomBy(1 / TIMELINE_ZOOM_BUTTON_FACTOR), undefined);
+	useActionHandler(
+		"timeline-zoom-fit",
+		() => {
+			const seconds = Math.max(1, timelineDuration / TICKS_PER_SECOND);
+			const fit = (containerWidth * 0.95) / (seconds * BASE_TIMELINE_PIXELS_PER_SECOND);
+			setZoomLevel(Math.min(TIMELINE_ZOOM_MAX, Math.max(minZoomLevel, fit)));
+			requestAnimationFrame(() => {
+				tracksScrollRef.current?.scrollTo({ left: 0 });
+				rulerScrollRef.current?.scrollTo({ left: 0 });
+				saveScrollPosition();
+			});
+		},
+		undefined,
+	);
 	const { isResizing, handleResizeStart } = useTimelineResize({
 		zoomLevel,
 		onSnapPointChange: handleSnapPointChange,

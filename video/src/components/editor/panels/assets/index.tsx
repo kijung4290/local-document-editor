@@ -8,7 +8,9 @@ import { MediaView } from "./views/assets";
 import { SettingsView } from "./views/settings";
 import { StickersView } from "@/stickers/components/assets-view";
 import { TextView } from "@/text/components/assets-view";
-import { EffectsView, TransitionsView } from "@/code-effects/panels";
+import { TransitionsView } from "@/code-effects/panels";
+import { EffectsView } from "@/presets/effects-view";
+import { TemplatesView } from "@/templates/panel";
 
 export function AssetsPanel() {
 	const { activeTab } = useAssetsPanelStore();
@@ -16,6 +18,7 @@ export function AssetsPanel() {
 	const viewMap: Record<Tab, React.ReactNode> = {
 		media: <MediaView />,
 		text: <TextView />,
+		templates: <TemplatesView />,
 		stickers: <StickersView />,
 		effects: <EffectsView />,
 		transitions: <TransitionsView />,

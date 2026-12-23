@@ -185,7 +185,7 @@ const textElementParams: ElementParamDefinition[] = [
 		key: "fontFamily",
 		label: "글꼴",
 		type: "font",
-		default: "Arial",
+		default: "Pretendard",
 		keyframable: false,
 	},
 	{

@@ -146,7 +146,7 @@ function resolveSubtitleStyle({
 			: (style?.fontSize ?? SUBTITLE_FONT_SIZE);
 
 	return {
-		fontFamily: style?.fontFamily ?? "Arial",
+		fontFamily: style?.fontFamily ?? "Pretendard",
 		fontSize,
 		color: style?.color ?? "#ffffff",
 		textAlign: style?.textAlign ?? "center",

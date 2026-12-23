@@ -1,4 +1,3 @@
-import { showClipEffects } from "@/code-effects/area";
 import { useEffect, useReducer, useState, type RefObject } from "react";
 import { useEditor } from "@/editor/use-editor";
 import { useCommittedRef } from "@/hooks/use-committed-ref";
@@ -37,11 +36,6 @@ export function useTimelineDragDrop({
 		addMediaAsset: (args) => editor.media.addMediaAsset(args),
 		executeCommand: (command) => editor.command.execute({ command }),
 		insertElement: (args) => editor.timeline.insertElement(args),
-		addClipEffect: (args) => {
-			const id = editor.timeline.addClipEffect(args);
-			showClipEffects(editor, args.trackId, args.elementId);
-			return id;
-		},
 	};
 	const configRef = useCommittedRef(config);
 	const [controller] = useState(() => new DragDropController({ configRef }));

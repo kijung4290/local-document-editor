@@ -26,6 +26,11 @@ import {
 	type ScopeEntry,
 } from "@/selection/scope";
 import { useCommittedRef } from "@/hooks/use-committed-ref";
+import { applyTransitionHere } from "@/code-effects/apply";
+import { useAssetsPanelStore } from "@/components/editor/panels/assets/assets-panel-store";
+import { addAdjustmentLayer } from "@/presets/apply";
+import { openAttributes } from "@/presets/attributes";
+import { groupSelected, ungroupSelected } from "@/templates/group";
 
 export function useEditorActions() {
 	const editor = useEditor();
@@ -34,6 +39,7 @@ export function useEditorActions() {
 	const selectedMaskPointSelection = useEditor((e) =>
 		e.selection.getSelectedMaskPointSelection(),
 	);
+	const requestImport = useAssetsPanelStore((s) => s.requestImport);
 	const toggleSnapping = useTimelineStore((s) => s.toggleSnapping);
 	const rippleEditingEnabled = useTimelineStore((s) => s.rippleEditingEnabled);
 	const toggleRippleEditing = useTimelineStore((s) => s.toggleRippleEditing);
@@ -201,6 +207,24 @@ export function useEditorActions() {
 		undefined,
 	);
 
+	const stepFrames = (count: number) => {
+		const fps = editor.project.getActive().settings.fps;
+		const ticks = editor.playback.getCurrentTime() + Math.round((TICKS_PER_SECOND * fps.denominator * count) / fps.numerator);
+		editor.playback.seek({ time: mediaTime({ ticks: Math.min(editor.timeline.getTotalDuration(), Math.max(0, ticks)) }) });
+	};
+	useActionHandler("five-frames-forward", () => stepFrames(5), undefined);
+	useActionHandler("five-frames-backward", () => stepFrames(-5), undefined);
+
+	/** 모든 트랙에서 클립이 시작하거나 끝나는 자리 가운데 가장 가까운 곳으로 갑니다. */
+	const goToEdit = (direction: 1 | -1) => {
+		const { overlay, main, audio } = editor.scenes.getActiveScene().tracks;
+		const now = editor.playback.getCurrentTime();
+		const times = [...overlay, main, ...audio].flatMap((track) => track.elements.flatMap((element) => [element.startTime, element.startTime + element.duration])).filter((time) => (time - now) * direction > 0);
+		if (times.length > 0) editor.playback.seek({ time: mediaTime({ ticks: direction > 0 ? Math.min(...times) : Math.max(...times) }) });
+	};
+	useActionHandler("previous-edit", () => goToEdit(-1), undefined);
+	useActionHandler("next-edit", () => goToEdit(1), undefined);
+
 	useActionHandler(
 		"goto-start",
 		() => {
@@ -236,6 +260,16 @@ export function useEditorActions() {
 				elements: elementsToSplit,
 				splitTime: currentTime,
 			});
+		},
+		undefined,
+	);
+
+	useActionHandler(
+		"split-all",
+		() => {
+			const splitTime = editor.playback.getCurrentTime();
+			const elements = getElementsAtTime({ tracks: editor.scenes.getActiveScene().tracks, time: splitTime });
+			if (elements.length > 0) editor.timeline.splitElements({ elements, splitTime });
 		},
 		undefined,
 	);
@@ -460,6 +494,39 @@ export function useEditorActions() {
 		},
 		undefined,
 	);
+
+	useActionHandler(
+		"cut-selected",
+		() => {
+			if (editor.selection.getActiveSelectionKind() !== "elements" || !editor.clipboard.copy()) return;
+			editor.timeline.deleteElements({ elements: selectedElements });
+		},
+		undefined,
+	);
+	useActionHandler(
+		"ripple-delete-selected",
+		() => {
+			if (editor.selection.getActiveSelectionKind() !== "elements") {
+				invokeAction("delete-selected");
+				return;
+			}
+			// 자동 당기기를 꺼 두었어도 이번 한 번만 켜고 지웁니다.
+			const wasEnabled = editor.command.isRippleEnabled;
+			editor.command.isRippleEnabled = true;
+			try {
+				editor.timeline.deleteElements({ elements: selectedElements });
+			} finally {
+				editor.command.isRippleEnabled = wasEnabled;
+			}
+		},
+		undefined,
+	);
+	useActionHandler("add-transition", () => applyTransitionHere("code-fade"), undefined);
+	useActionHandler("import-media", requestImport, undefined);
+	useActionHandler("paste-attributes", openAttributes, undefined);
+	useActionHandler("group-selected", groupSelected, undefined);
+	useActionHandler("ungroup-selected", ungroupSelected, undefined);
+	useActionHandler("add-adjustment-layer", () => addAdjustmentLayer(), undefined);
 
 	useActionHandler(
 		"toggle-snapping",

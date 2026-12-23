@@ -14,6 +14,7 @@ import { usePropertiesStore } from "./stores/properties-store";
 import { getPropertiesConfig } from "./registry";
 import { cn } from "@/utils/ui";
 import { EmptyView } from "./empty-view";
+import { SelectionPanel } from "@/templates/selection-panel";
 
 export function PropertiesPanel() {
 	const editor = useEditor();
@@ -32,10 +33,8 @@ export function PropertiesPanel() {
 
 	if (selectedElements.length > 1) {
 		return (
-			<div className="panel bg-background flex h-full flex-col items-center justify-center overflow-hidden rounded-sm border">
-				<p className="text-muted-foreground text-sm">
-					{selectedElements.length} 개를 골랐습니다
-				</p>
+			<div className="panel bg-background flex h-full flex-col overflow-hidden rounded-sm border">
+				<SelectionPanel refs={selectedElements} />
 			</div>
 		);
 	}

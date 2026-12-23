@@ -3,7 +3,11 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { TActionWithOptionalArgs } from "@/actions";
-import { getDefaultShortcuts } from "@/actions";
+import {
+	getPresetShortcuts,
+	isShortcutPreset,
+	type ShortcutPreset,
+} from "@/actions";
 import { isTypableDOMElement } from "@/utils/browser";
 import { isAppleDevice } from "@/utils/platform";
 import type {
@@ -15,42 +19,29 @@ import type {
 import { isKey } from "@/actions/keybinding";
 import { runMigrations, CURRENT_VERSION } from "./keybindings/migrations";
 
-export interface KeybindingConflict {
-	key: ShortcutKey;
-	existingAction: TActionWithOptionalArgs;
-	newAction: TActionWithOptionalArgs;
-}
-
 interface KeybindingsState {
 	keybindings: Map<ShortcutKey, TActionWithOptionalArgs>;
+	/** 고른 단축키 묶음. 여기서 직접 바꾼 키가 있으면 isCustomized 가 true 입니다. */
+	preset: ShortcutPreset;
 	isCustomized: boolean;
 	overlayDepth: number;
 	openOverlayIds: string[];
 	isLoadingProject: boolean;
 	isRecording: boolean;
 
-	updateKeybinding: (params: {
-		key: ShortcutKey;
-		action: TActionWithOptionalArgs;
-	}) => void;
-	removeKeybinding: (key: ShortcutKey) => void;
-	resetToDefaults: () => void;
+	applyPreset: (preset: ShortcutPreset) => void;
 	importKeybindings: (config: KeybindingConfig) => void;
 	exportKeybindings: () => Record<string, TActionWithOptionalArgs>;
 	openOverlay: (overlayId: string) => void;
 	closeOverlay: (overlayId: string) => void;
 	setLoadingProject: (loading: boolean) => void;
 	setIsRecording: (isRecording: boolean) => void;
-	validateKeybinding: (params: {
-		key: ShortcutKey;
-		action: TActionWithOptionalArgs;
-	}) => KeybindingConflict | null;
-	getKeybindingsForAction: (action: TActionWithOptionalArgs) => ShortcutKey[];
 	getKeybindingString: (ev: KeyboardEvent) => ShortcutKey | null;
 }
 
 type PersistedState = {
 	keybindings: Record<string, TActionWithOptionalArgs>;
+	preset?: ShortcutPreset;
 	isCustomized: boolean;
 };
 
@@ -72,7 +63,8 @@ function isPersistedState(value: unknown): value is PersistedState {
 export const useKeybindingsStore = create<KeybindingsState>()(
 	persist(
 		(set, get) => ({
-			keybindings: getDefaultShortcuts(),
+			keybindings: getPresetShortcuts("default"),
+			preset: "default",
 			isCustomized: false,
 			overlayDepth: 0,
 			openOverlayIds: [],
@@ -103,31 +95,10 @@ export const useKeybindingsStore = create<KeybindingsState>()(
 				set({ isLoadingProject: loading });
 			},
 
-			updateKeybinding: ({ key, action }) => {
-				set((state) => {
-					const next = new Map(state.keybindings);
-					next.set(key, action);
-					return {
-						keybindings: next,
-						isCustomized: true,
-					};
-				});
-			},
-
-			removeKeybinding: (key) => {
-				set((state) => {
-					const next = new Map(state.keybindings);
-					next.delete(key);
-					return {
-						keybindings: next,
-						isCustomized: true,
-					};
-				});
-			},
-
-			resetToDefaults: () => {
+			applyPreset: (preset) => {
 				set({
-					keybindings: getDefaultShortcuts(),
+					preset,
+					keybindings: getPresetShortcuts(preset),
 					isCustomized: false,
 				});
 			},
@@ -154,27 +125,8 @@ export const useKeybindingsStore = create<KeybindingsState>()(
 				return Object.fromEntries(get().keybindings);
 			},
 
-			validateKeybinding: ({ key, action }) => {
-				const existingAction = get().keybindings.get(key);
-				if (existingAction && existingAction !== action) {
-					return {
-						key,
-						existingAction,
-						newAction: action,
-					};
-				}
-				return null;
-			},
 			setIsRecording: (isRecording) => {
 				set({ isRecording });
-			},
-
-			getKeybindingsForAction: (action) => {
-				const result: ShortcutKey[] = [];
-				for (const [key, mapped] of get().keybindings) {
-					if (mapped === action) result.push(key);
-				}
-				return result;
 			},
 
 			getKeybindingString: (ev) => generateKeybindingString(ev),
@@ -184,6 +136,7 @@ export const useKeybindingsStore = create<KeybindingsState>()(
 			version: CURRENT_VERSION,
 			partialize: (state): PersistedState => ({
 				keybindings: Object.fromEntries(state.keybindings),
+				preset: state.preset,
 				isCustomized: state.isCustomized,
 			}),
 			migrate: (persisted, version) =>
@@ -199,6 +152,9 @@ export const useKeybindingsStore = create<KeybindingsState>()(
 				return {
 					...current,
 					keybindings: new Map(typedEntries),
+					preset: isShortcutPreset(persisted.preset)
+						? persisted.preset
+						: "default",
 					isCustomized: persisted.isCustomized,
 				};
 			},
@@ -253,6 +209,13 @@ function getPressedKey(ev: KeyboardEvent): Key | null {
 		const digit = code.slice(5);
 		if (isKey(digit)) return digit;
 	}
+
+	// Shift 를 누르거나 한글 자판이어도 같은 자리의 글쇠로 읽습니다.
+	if (code === "Minus" || code === "NumpadSubtract") return "-";
+	if (code === "Equal" || code === "NumpadAdd") return "=";
+	if (code === "Backslash") return "\\";
+	if (code === "Backquote") return "`";
+	if (code === "Slash") return "/";
 
 	if (isKey(raw)) return raw;
 	return null;

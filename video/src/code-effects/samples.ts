@@ -1,6 +1,61 @@
 /** 앱에 들어 있는 견본. 화면에서 열어 보고 고쳐 쓰는 출발점이기도 합니다. */
 export const SAMPLES: { type: string; code: string }[] = [
 	{
+		type: "code-color",
+		code: `// @name 색 보정
+uniform float exposure; // = 0 [-1, 1] 밝기
+uniform float contrast; // = 0 [-1, 1] 대비
+uniform float saturation; // = 0 [-1, 1] 채도
+uniform float warmth; // = 0 [-1, 1] 색온도 (왼쪽 푸르게, 오른쪽 따뜻하게)
+
+vec4 effect(vec2 uv) {
+  vec4 c = tex(uv);
+  vec3 color = c.rgb * exp2(exposure * 1.5);
+  color *= 1.0 + warmth * vec3(0.18, 0.02, -0.2);
+  color = (color - 0.5) * (contrast < 0.0 ? 1.0 + contrast : 1.0 + contrast * 2.0) + 0.5;
+  float gray = dot(color, vec3(0.2126, 0.7152, 0.0722));
+  color = mix(vec3(gray), color, 1.0 + saturation);
+  return vec4(clamp(color, 0.0, 1.0), c.a);
+}`,
+	},
+	{
+		type: "code-mono",
+		code: `// @name 한 가지 색 (흑백)
+uniform float amount; // = 1 [0, 1] 세기
+uniform vec3 tint; // = #ffffff 색조
+
+vec4 effect(vec2 uv) {
+  vec4 c = tex(uv);
+  float gray = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+  return vec4(mix(c.rgb, gray * tint, amount), c.a);
+}`,
+	},
+	{
+		type: "code-vignette",
+		code: `// @name 가장자리 어둡게
+uniform float amount; // = 0.6 [0, 1] 세기
+uniform float size; // = 0.5 [0, 1] 밝은 부분 크기
+
+vec4 effect(vec2 uv) {
+  vec4 c = tex(uv);
+  float d = length(uv - 0.5) * 1.414;
+  float shade = smoothstep(size, size + 0.7, d);
+  return vec4(c.rgb * (1.0 - shade * amount), c.a);
+}`,
+	},
+	{
+		type: "code-sharpen",
+		code: `// @name 선명하게
+uniform float amount; // = 0.6 [0, 3] 세기
+
+vec4 effect(vec2 uv) {
+  vec2 p = 1.0 / resolution;
+  vec4 c = tex(uv);
+  vec3 around = (tex(uv + vec2(p.x, 0.0)).rgb + tex(uv - vec2(p.x, 0.0)).rgb + tex(uv + vec2(0.0, p.y)).rgb + tex(uv - vec2(0.0, p.y)).rgb) / 4.0;
+  return vec4(clamp(c.rgb + (c.rgb - around) * amount, 0.0, 1.0), c.a);
+}`,
+	},
+	{
 		type: "code-shake",
 		code: `// @name 카메라 흔들림
 uniform float strength; // = 0.5 [0, 2] 세기

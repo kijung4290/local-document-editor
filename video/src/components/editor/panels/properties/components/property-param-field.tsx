@@ -14,6 +14,7 @@ import { SectionField } from "@/components/section";
 import { NumberField } from "@/components/ui/number-field";
 import { Switch } from "@/components/ui/switch";
 import { ColorPicker } from "@/components/ui/color-picker";
+import { FontPicker } from "@/components/ui/font-picker";
 import {
 	Select,
 	SelectContent,
@@ -40,6 +41,9 @@ export function PropertyParamField({
 		isActive: boolean;
 		isDisabled: boolean;
 		onToggle: () => void;
+		/** 앞뒤 키프레임으로 재생선을 옮깁니다. 없으면 null */
+		onPrevious?: (() => void) | null;
+		onNext?: (() => void) | null;
 	};
 }) {
 	return (
@@ -52,6 +56,8 @@ export function PropertyParamField({
 						isDisabled={keyframe.isDisabled}
 						title={`${param.label} 키프레임 (시간에 따라 값 바꾸기)`}
 						onToggle={keyframe.onToggle}
+						onPrevious={keyframe.onPrevious}
+						onNext={keyframe.onNext}
 					/>
 				) : undefined
 			}
@@ -148,11 +154,13 @@ function ParamInput({
 
 	if (param.type === "font") {
 		return (
-			<input
-				className="border-input bg-accent h-9 w-full rounded-md border px-3 text-sm outline-none"
-				value={String(value)}
-				onChange={(event) => onPreview(event.currentTarget.value)}
-				onBlur={onCommit}
+			<FontPicker
+				className="h-9"
+				defaultValue={String(value)}
+				onValueChange={(family) => {
+					onPreview(family);
+					onCommit();
+				}}
 			/>
 		);
 	}

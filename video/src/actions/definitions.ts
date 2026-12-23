@@ -17,10 +17,6 @@ export interface TActionBaseDefinition {
 	args?: Record<string, unknown>;
 }
 
-export interface TActionDefinition extends TActionBaseDefinition {
-	defaultShortcuts?: readonly ShortcutKey[];
-}
-
 export const ACTIONS = {
 	"toggle-play": {
 		description: "재생/멈춤",
@@ -58,6 +54,22 @@ export const ACTIONS = {
 		category: "navigation",
 		args: { seconds: "number" },
 	},
+	"five-frames-forward": {
+		description: "다섯 장면 앞으로",
+		category: "navigation",
+	},
+	"five-frames-backward": {
+		description: "다섯 장면 뒤로",
+		category: "navigation",
+	},
+	"previous-edit": {
+		description: "이전 컷으로",
+		category: "navigation",
+	},
+	"next-edit": {
+		description: "다음 컷으로",
+		category: "navigation",
+	},
 	"goto-start": {
 		description: "맨 처음으로",
 		category: "navigation",
@@ -78,8 +90,24 @@ export const ACTIONS = {
 		description: "자르고 오른쪽 버리기",
 		category: "editing",
 	},
+	"split-all": {
+		description: "재생선에서 모든 트랙 자르기",
+		category: "editing",
+	},
 	"delete-selected": {
 		description: "고른 것 지우기",
+		category: "editing",
+	},
+	"ripple-delete-selected": {
+		description: "지우고 빈틈 당기기",
+		category: "editing",
+	},
+	"cut-selected": {
+		description: "고른 클립 잘라내기",
+		category: "editing",
+	},
+	"add-transition": {
+		description: "가까운 컷에 전환 넣기 (겹쳐 바뀌기)",
 		category: "editing",
 	},
 	"copy-selected": {
@@ -88,6 +116,22 @@ export const ACTIONS = {
 	},
 	"paste-copied": {
 		description: "재생선에 붙여넣기",
+		category: "editing",
+	},
+	"paste-attributes": {
+		description: "속성 붙여넣기 (효과·움직임·글자 모양)",
+		category: "editing",
+	},
+	"group-selected": {
+		description: "고른 클립 묶기",
+		category: "editing",
+	},
+	"ungroup-selected": {
+		description: "묶음 풀기",
+		category: "editing",
+	},
+	"add-adjustment-layer": {
+		description: "조정 레이어 놓기",
 		category: "editing",
 	},
 	"toggle-snapping": {
@@ -130,6 +174,30 @@ export const ACTIONS = {
 		description: "재생선에 책갈피",
 		category: "timeline",
 	},
+	"timeline-zoom-in": {
+		description: "타임라인 확대",
+		category: "timeline",
+	},
+	"timeline-zoom-out": {
+		description: "타임라인 축소",
+		category: "timeline",
+	},
+	"timeline-zoom-fit": {
+		description: "타임라인 전체 보기",
+		category: "timeline",
+	},
+	"toggle-fullscreen": {
+		description: "미리보기 전체 화면",
+		category: "controls",
+	},
+	"import-media": {
+		description: "파일 불러오기",
+		category: "assets",
+	},
+	"open-export": {
+		description: "내보내기 창 열기",
+		category: "assets",
+	},
 	undo: {
 		description: "실행 취소",
 		category: "history",
@@ -152,7 +220,7 @@ export const ACTIONS = {
 
 export type TAction = keyof typeof ACTIONS;
 
-const ACTION_DEFAULT_SHORTCUTS = [
+export const ACTION_DEFAULT_SHORTCUTS = [
 	["toggle-play", ["space", "k"]],
 	["seek-forward", ["l"]],
 	["seek-backward", ["j"]],
@@ -160,51 +228,34 @@ const ACTION_DEFAULT_SHORTCUTS = [
 	["frame-step-backward", ["left"]],
 	["jump-forward", ["shift+right"]],
 	["jump-backward", ["shift+left"]],
+	["previous-edit", ["up"]],
+	["next-edit", ["down"]],
 	["goto-start", ["home", "enter"]],
 	["goto-end", ["end"]],
 	["split", ["s"]],
 	["split-left", ["q"]],
 	["split-right", ["w"]],
+	["split-all", ["ctrl+shift+b"]],
+	["cut-selected", ["ctrl+x"]],
+	["ripple-delete-selected", ["shift+delete"]],
 	["delete-selected", ["backspace", "delete"]],
 	["copy-selected", ["ctrl+c"]],
 	["paste-copied", ["ctrl+v"]],
+	["paste-attributes", ["ctrl+alt+v"]],
+	["group-selected", ["ctrl+g"]],
+	["ungroup-selected", ["ctrl+shift+g"]],
 	["toggle-snapping", ["n"]],
 	["select-all", ["ctrl+a"]],
 	["cancel-interaction", ["escape"]],
 	["duplicate-selected", ["ctrl+d"]],
+	["timeline-zoom-in", ["ctrl+="]],
+	["timeline-zoom-out", ["ctrl+-"]],
+	["timeline-zoom-fit", ["shift+z"]],
+	["toggle-fullscreen", ["ctrl+shift+f"]],
+	["import-media", ["ctrl+i"]],
+	["open-export", ["ctrl+e"]],
 	["undo", ["ctrl+z"]],
 	["redo", ["ctrl+shift+z", "ctrl+y"]],
 ] as const satisfies ReadonlyArray<
 	readonly [TActionWithOptionalArgs, readonly ShortcutKey[]]
 >;
-
-const ACTION_DEFAULT_SHORTCUTS_BY_ACTION = new Map<
-	TAction,
-	readonly ShortcutKey[]
->(ACTION_DEFAULT_SHORTCUTS);
-
-export function getActionDefinition({
-	action,
-}: {
-	action: TAction;
-}): TActionDefinition {
-	return {
-		...ACTIONS[action],
-		defaultShortcuts: ACTION_DEFAULT_SHORTCUTS_BY_ACTION.get(action),
-	};
-}
-
-export function getDefaultShortcuts(): Map<
-	ShortcutKey,
-	TActionWithOptionalArgs
-> {
-	const shortcuts = new Map<ShortcutKey, TActionWithOptionalArgs>();
-
-	for (const [action, defaultShortcuts] of ACTION_DEFAULT_SHORTCUTS) {
-		for (const shortcut of defaultShortcuts) {
-			shortcuts.set(shortcut, action);
-		}
-	}
-
-	return shortcuts;
-}

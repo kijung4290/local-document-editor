@@ -55,6 +55,10 @@ export interface ElementSelectionApi {
 	getSelected: () => readonly ElementRef[];
 	isSelected: (ref: ElementRef) => boolean;
 	select: (ref: ElementRef) => void;
+	/** 묶음에서 한 조각만 고릅니다(Alt 를 누르고 클릭). */
+	selectOne: (ref: ElementRef) => void;
+	/** 끌 때 함께 움직일 조각들 */
+	withGroup: (ref: ElementRef) => ElementRef[];
 	handleClick: (args: ElementRef & { isMultiKey: boolean }) => void;
 	clearKeyframeSelection: () => void;
 }
@@ -378,7 +382,9 @@ export class ElementInteractionController {
 
 		const selectedElements = this.deps.selection.isSelected(ref)
 			? this.deps.selection.getSelected()
-			: [ref];
+			: event.altKey
+				? [ref]
+				: this.deps.selection.withGroup(ref);
 
 		this.session = {
 			kind: "pending",
@@ -418,6 +424,10 @@ export class ElementInteractionController {
 		if (event.metaKey || event.ctrlKey || event.shiftKey) return;
 
 		const ref = { trackId: track.id, elementId: element.id };
+		if (event.altKey) {
+			this.deps.selection.selectOne(ref);
+			return;
+		}
 		if (
 			!this.deps.selection.isSelected(ref) ||
 			this.deps.selection.getSelected().length > 1

@@ -1,6 +1,6 @@
 import { mediaTimeToSeconds, roundMediaTime } from "@/wasm";
 import { getElementLocalTime } from "@/animation";
-import { LAYER_EFFECT_ID, resolveEffectParamsAtTime } from "@/animation/effect-param-channel";
+import { resolveEffectParamsAtTime } from "@/animation/effect-param-channel";
 import {
 	buildGaussianBlurPasses,
 	intensityToSigma,
@@ -17,6 +17,7 @@ import {
 	getTextMeasurementContext,
 	measureTextElement,
 } from "@/text/measure-element";
+import { ensureFont } from "@/text/fonts";
 import { resolveColorAtTime, resolveOpacityAtTime } from "@/animation/values";
 import { resolveTransformAtTime } from "@/rendering/animation-values";
 import { INCOMING_SUFFIX, videoCache } from "@/services/video-cache/service";
@@ -99,7 +100,7 @@ async function resolveNode({
 	} else if (node instanceof GraphicNode) {
 		node.resolved = resolveGraphicNode({ node, context });
 	} else if (node instanceof TextNode) {
-		node.resolved = resolveTextNode({ node, context });
+		node.resolved = await resolveTextNode({ node, context });
 	} else if (node instanceof BlurBackgroundNode) {
 		node.resolved = await resolveBlurBackgroundNode({ node, context });
 	} else if (node instanceof EffectLayerNode) {
@@ -395,13 +396,13 @@ function resolveGraphicNode({
 	};
 }
 
-function resolveTextNode({
+async function resolveTextNode({
 	node,
 	context,
 }: {
 	node: TextNode;
 	context: ResolveContext;
-}): ResolvedTextNodeState | null {
+}): Promise<ResolvedTextNodeState | null> {
 	const time = clampToClip({ context, start: node.params.startTime, duration: node.params.duration });
 	if (
 		time < node.params.startTime ||
@@ -415,6 +416,7 @@ function resolveTextNode({
 		elementStartTime: node.params.startTime,
 		elementDuration: node.params.duration,
 	});
+	await ensureFont(String(node.params.params.fontFamily));
 	const background = buildTextBackgroundFromElement({ element: node.params });
 	const code = resolveCodeChain({
 		effects: node.params.effects,
@@ -556,36 +558,15 @@ function resolveEffectLayerNode({
 		return null;
 	}
 
-	const definition = effectsRegistry.get(node.params.effectType);
-	const effectParams = resolveEffectParamsAtTime({
-		effectId: LAYER_EFFECT_ID,
-		params: node.params.effectParams,
+	const shared = {
+		effects: node.params.effects,
 		animations: node.params.animations,
-		localTime: time - node.params.timeOffset,
-	});
-	if (definition.code) {
-		return {
-			passes: [],
-			code: buildChain({
-				steps: [{ kind: "code", type: node.params.effectType, params: effectParams }],
-				time: Math.max(0, time - node.params.timeOffset),
-				duration: node.params.duration,
-				width: context.renderer.width,
-				height: context.renderer.height,
-			}),
-		};
-	}
-	const passes = resolveEffectPasses({
-		definition,
-		effectParams,
+		localTime: Math.max(0, time - node.params.timeOffset),
 		width: context.renderer.width,
 		height: context.renderer.height,
-	});
-	if (passes.length === 0) {
-		return null;
-	}
-
-	return {
-		passes,
 	};
+	const code = resolveCodeChain({ ...shared, duration: node.params.duration });
+	return code
+		? { passGroups: [], code }
+		: { passGroups: resolveEffectPassGroups(shared).filter((passes) => passes.length > 0) };
 }

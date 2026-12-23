@@ -1,10 +1,11 @@
 import type { EditorCore } from "@/core";
 import { usePropertiesStore } from "@/components/editor/panels/properties/stores/properties-store";
 import { resolveAnimationPathValueAtTime, upsertPathKeyframe, hasKeyframesForPath } from "@/animation";
-import { buildEffectParamPath, LAYER_EFFECT_ID } from "@/animation/effect-param-channel";
+import { buildEffectParamPath } from "@/animation/effect-param-channel";
 import { effectsRegistry } from "@/effects/registry";
 import { coerceParamValue, getParamChannelLayout, type NumberParamDefinition, type ParamValues } from "@/params";
 import type { TimelineElement } from "@/timeline";
+import { getLayerEffects } from "@/timeline/element-utils";
 import type { MediaTime } from "@/wasm";
 
 /** 이 네 설정값이 모두 있는 효과는 미리보기에서 상자를 끌어 자리와 크기를 바꿉니다. 값은 그림의 백분율(왼쪽 위가 0)입니다. */
@@ -33,7 +34,7 @@ const readArea = (type: string, value: (param: NumberParamDefinition) => unknown
 export function getAreaEffects(element: TimelineElement, localTime: MediaTime): AreaEffect[] {
 	// 글자는 효과를 거는 그림의 크기가 화면에 보이는 상자와 달라 숫자로만 바꿉니다.
 	if (element.type !== "effect" && element.type !== "video" && element.type !== "image" && element.type !== "sticker" && element.type !== "graphic") return [];
-	const effects = element.type === "effect" ? [{ id: LAYER_EFFECT_ID, type: element.effectType, params: element.params, enabled: true }] : (element.effects ?? []);
+	const effects = element.type === "effect" ? getLayerEffects(element) : (element.effects ?? []);
 	return effects.flatMap((effect) => {
 		if (!effect.enabled) return [];
 		const area = readArea(effect.type, (param) =>
@@ -50,7 +51,8 @@ export function getAreaEffects(element: TimelineElement, localTime: MediaTime): 
 
 /** 키프레임을 켠 값은 지금 시각의 키프레임으로, 나머지는 고정된 값으로 바꿉니다. */
 export function buildAreaUpdates({ element, effectId, change, localTime }: { element: TimelineElement; effectId: string; change: Partial<Area>; localTime: MediaTime }): Partial<TimelineElement> {
-	const type = element.type === "effect" ? element.effectType : "effects" in element ? element.effects?.find((effect) => effect.id === effectId)?.type : undefined;
+	const single = element.type === "effect" && !element.effects;
+	const type = single ? element.effectType : "effects" in element ? element.effects?.find((effect) => effect.id === effectId)?.type : undefined;
 	const params = type ? areaParams(type) : null;
 	if (!params) return {};
 	let animations = element.animations;
@@ -72,7 +74,7 @@ export function buildAreaUpdates({ element, effectId, change, localTime }: { ele
 			fixed[param.key] = value;
 		}
 	}
-	if (element.type === "effect") return { animations, params: { ...element.params, ...fixed } };
+	if (single) return { animations, params: { ...element.params, ...fixed } };
 	if (!("effects" in element)) return {};
 	return {
 		animations,

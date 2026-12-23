@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import { useEditor } from "@/editor/use-editor";
+import { expandGroups } from "@/templates/group";
 import type { ElementRef } from "@/timeline/types";
 
 export function useElementSelection() {
@@ -18,7 +19,7 @@ export function useElementSelection() {
 	const selectElement = useCallback(
 		({ trackId, elementId }: ElementRef) => {
 			editor.selection.setSelectedElements({
-				elements: [{ trackId, elementId }],
+				elements: expandGroups([{ trackId, elementId }]),
 			});
 		},
 		[editor],
@@ -33,7 +34,15 @@ export function useElementSelection() {
 			if (alreadySelected) return;
 
 			editor.selection.setSelectedElements({
-				elements: [...selectedElements, { trackId, elementId }],
+				elements: [
+					...selectedElements,
+					...expandGroups([{ trackId, elementId }]).filter(
+						(ref) =>
+							!selectedElements.some(
+								(selected) => selected.elementId === ref.elementId,
+							),
+					),
+				],
 			});
 		},
 		[selectedElements, editor],
@@ -41,10 +50,12 @@ export function useElementSelection() {
 
 	const removeElementFromSelection = useCallback(
 		({ trackId, elementId }: ElementRef) => {
+			const removed = new Set(
+				expandGroups([{ trackId, elementId }]).map((ref) => ref.elementId),
+			);
 			editor.selection.setSelectedElements({
 				elements: selectedElements.filter(
-					(element) =>
-						!(element.trackId === trackId && element.elementId === elementId),
+					(element) => !removed.has(element.elementId),
 				),
 			});
 		},
@@ -73,7 +84,9 @@ export function useElementSelection() {
 
 	const setElementSelection = useCallback(
 		({ elements }: { elements: ElementRef[] }) => {
-			editor.selection.setSelectedElements({ elements });
+			editor.selection.setSelectedElements({
+				elements: expandGroups(elements),
+			});
 		},
 		[editor],
 	);
@@ -96,7 +109,7 @@ export function useElementSelection() {
 				),
 				...elements,
 			];
-			editor.selection.setSelectedElements({ elements: merged });
+			editor.selection.setSelectedElements({ elements: expandGroups(merged) });
 		},
 		[selectedElements, editor],
 	);
@@ -104,7 +117,7 @@ export function useElementSelection() {
 
 	/**
 	 * Handles click interaction on an element.
-	 * - Regular click: select only this element
+	 * - Regular click: select this element, together with its group
 	 * - Multi-key click (Ctrl/Cmd): toggle this element in selection
 	 */
 	const handleElementClick = useCallback(
