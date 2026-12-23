@@ -11,8 +11,8 @@ import { UpdateProjectSettingsCommand } from "@/commands/project";
 
 export class AddMediaAssetCommand extends Command {
 	private assetId: string;
-	private savedAssets: MediaAsset[] | null = null;
 	private createdAsset: MediaAsset | null = null;
+	private saving: Promise<unknown> = Promise.resolve();
 	private previousProjectFps: FrameRate | null = null;
 	private appliedProjectFps: FrameRate | null = null;
 
@@ -34,28 +34,36 @@ export class AddMediaAssetCommand extends Command {
 
 	execute(): CommandResult | undefined {
 		const editor = EditorCore.getInstance();
-		this.savedAssets = [...editor.media.getAssets()];
-
-		this.createdAsset = {
-			...this.asset,
-			id: this.assetId,
-		};
+		const createdAsset = { ...this.asset, id: this.assetId };
+		this.createdAsset = createdAsset;
 
 		editor.media.setAssets({
-			assets: [...this.savedAssets, this.createdAsset],
+			assets: [...editor.media.getAssets(), createdAsset],
 		});
 		this.previousProjectFps = editor.project.getActiveOrNull()?.settings.fps ?? null;
 		this.appliedProjectFps = editor.project.ratchetFpsForImportedMedia({
-			importedAssets: [this.createdAsset],
+			importedAssets: [createdAsset],
 		});
 
-		storageService
-			.saveMediaAsset({
-				projectId: this.projectId,
-				mediaAsset: this.createdAsset,
-			})
+		this.saving = this.saving
+			.then(() =>
+				storageService.saveMediaAsset({
+					projectId: this.projectId,
+					mediaAsset: createdAsset,
+				}),
+			)
 			.catch((error) => {
 				console.error("Failed to save media item:", error);
+				toast.error(`파일을 저장하지 못했습니다: ${createdAsset.name}`, {
+					description: storageService.isQuotaExceededError({ error })
+						? (error as Error).message
+						: "다시 불러와 주세요",
+				});
+				if (
+					editor.project.getActiveOrNull()?.metadata.id !== this.projectId
+				) {
+					return;
+				}
 
 				const currentAssets = editor.media.getAssets();
 				editor.media.setAssets({
@@ -86,30 +94,30 @@ export class AddMediaAssetCommand extends Command {
 				}
 
 				this.restoreProjectFpsAfterFailedSave({ editor });
-
-				if (storageService.isQuotaExceededError({ error })) {
-					toast.error("저장 공간이 모자랍니다", {
-						description: error instanceof Error ? error.message : undefined,
-					});
-				}
 			});
 
 		return undefined;
 	}
 
 	undo(): void {
-		if (this.savedAssets) {
-			const editor = EditorCore.getInstance();
-			editor.media.setAssets({ assets: this.savedAssets });
+		if (!this.createdAsset) return;
+		const { media } = EditorCore.getInstance();
+		// 넣은 뒤에 불러온 다른 파일은 그대로 둡니다.
+		media.setAssets({
+			assets: media.getAssets().filter(({ id }) => id !== this.assetId),
+		});
 
-			if (this.createdAsset) {
-				storageService
-					.deleteMediaAsset({ projectId: this.projectId, id: this.assetId })
-					.catch((error) => {
-						console.error("Failed to delete media item on undo:", error);
-					});
-			}
-		}
+		// 아직 저장하는 중이면 끝난 뒤에 빼야 목록에 남지 않습니다.
+		this.saving = this.saving
+			.then(() =>
+				storageService.unlistMediaAsset({
+					projectId: this.projectId,
+					id: this.assetId,
+				}),
+			)
+			.catch((error) => {
+				console.error("Failed to delete media item on undo:", error);
+			});
 	}
 
 	getAssetId(): string {

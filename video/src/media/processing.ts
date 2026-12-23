@@ -2,24 +2,30 @@ import { toast } from "sonner";
 import { getMediaTypeFromFile } from "@/media/media-utils";
 import { formatStorageBytes } from "@/services/storage/quota";
 import { storageService } from "@/services/storage/service";
-import type { MediaAsset } from "@/media/types";
+import type { MediaAsset, MediaType } from "@/media/types";
 import { readVideoFile } from "./mediabunny";
 import type { VideoFileData } from "./mediabunny";
 import { renderThumbnailDataUrl } from "./thumbnail";
 
 export interface ProcessedMediaAsset extends Omit<MediaAsset, "id"> {}
 
+const UNREADABLE_DESCRIPTIONS: Record<MediaType, string> = {
+	image:
+		"파일이 깨졌거나 이 앱에서 열 수 없는 그림입니다. 아이폰 HEIC 사진 같은 그림은 JPG나 PNG로 바꿔 다시 불러오세요.",
+	video:
+		"파일이 깨졌거나 이 앱에서 열 수 없는 형식입니다. 다른 재생기에서 열린다면 H.264 MP4로 바꿔 다시 불러오세요.",
+	audio:
+		"파일이 깨졌거나 이 앱에서 열 수 없는 형식입니다. MP3나 WAV로 바꿔 다시 불러오세요.",
+};
+
 const getUnsupportedVideoDescription = ({
 	codec,
 }: {
 	codec: VideoFileData["codec"];
-}): string => {
-	const codecLabel = codec ? codec.toUpperCase() : "이 영상 형식";
-
-	return codec === "hevc"
-		? `${codecLabel} cannot be decoded in this browser, so this clip may not preview correctly. Convert it to H.264 MP4 or try importing it in Safari.`
-		: `${codecLabel} cannot be decoded in this browser, so this clip may not preview correctly. Convert it to H.264 MP4 and reimport it.`;
-};
+}): string =>
+	codec === "hevc"
+		? "이 PC에서는 HEVC(H.265) 영상을 열 수 없습니다. H.264 MP4로 바꿔 다시 불러오세요. 휴대폰은 카메라 설정에서 '높은 호환성'으로 찍으면 바로 쓸 수 있습니다."
+		: `이 PC에서 열 수 없는 영상 형식${codec ? `(${codec.toUpperCase()})` : ""}입니다. H.264 MP4로 바꿔 다시 불러오세요.`;
 
 const getStorageLimitDescription = ({
 	fileSize,
@@ -31,12 +37,12 @@ const getStorageLimitDescription = ({
 	const fileSizeLabel = formatStorageBytes({ bytes: fileSize });
 
 	if (availableBytes === null) {
-		return `File size is ${fileSizeLabel}.`;
+		return `파일 크기가 ${fileSizeLabel}입니다. 디스크를 비우고 다시 불러오세요.`;
 	}
 
-	return `File size is ${fileSizeLabel}, but only ${formatStorageBytes({
+	return `파일 크기는 ${fileSizeLabel}인데 쓸 수 있는 공간은 ${formatStorageBytes({
 		bytes: availableBytes,
-	})} is safely available in browser storage.`;
+	})}입니다. 디스크를 비우고 다시 불러오세요.`;
 };
 
 async function generateImageThumbnail({
@@ -124,6 +130,7 @@ export async function processMediaAssets({
 		let height: number | undefined;
 		let fps: number | undefined;
 		let hasAudio: boolean | undefined;
+		let unreadableDescription = UNREADABLE_DESCRIPTIONS[fileType];
 
 		try {
 			if (fileType === "image") {
@@ -132,34 +139,22 @@ export async function processMediaAssets({
 				width = result.width;
 				height = result.height;
 			} else if (fileType === "video") {
-				try {
-					const videoData = await readVideoFile({ file });
-					duration = videoData.duration;
-					width = videoData.width;
-					height = videoData.height;
-					fps = Number.isFinite(videoData.fps)
-						? Math.round(videoData.fps)
-						: undefined;
-					hasAudio = videoData.hasAudio;
-					thumbnailUrl = videoData.thumbnailUrl ?? undefined;
-
-					if (!videoData.canDecode) {
-						toast.error(`미리 볼 수 없는 파일입니다: ${file.name}`, {
-							description: getUnsupportedVideoDescription({
-								codec: videoData.codec,
-							}),
-						});
-					}
-				} catch (error) {
-					const message =
-						error instanceof Error
-							? error.message
-							: "Could not process video";
-
-					toast.error(`파일을 읽지 못했습니다: ${file.name}`, {
-						description: message,
+				const videoData = await readVideoFile({ file });
+				// 읽지 못하는 영상을 넣으면 그 조각 때문에 전체를 내보내지 못합니다.
+				if (!videoData.canDecode) {
+					unreadableDescription = getUnsupportedVideoDescription({
+						codec: videoData.codec,
 					});
+					throw new Error("Unsupported video codec");
 				}
+				duration = videoData.duration;
+				width = videoData.width;
+				height = videoData.height;
+				fps = Number.isFinite(videoData.fps)
+					? Math.round(videoData.fps)
+					: undefined;
+				hasAudio = videoData.hasAudio;
+				thumbnailUrl = videoData.thumbnailUrl ?? undefined;
 			} else if (fileType === "audio") {
 				duration = await getMediaDuration({ file });
 			}
@@ -186,7 +181,9 @@ export async function processMediaAssets({
 			}
 		} catch (error) {
 			console.error("Error processing file:", file.name, error);
-			toast.error(`파일을 읽지 못했습니다: ${file.name}`);
+			toast.error(`불러오지 못했습니다: ${file.name}`, {
+				description: unreadableDescription,
+			});
 			URL.revokeObjectURL(url);
 		}
 	}

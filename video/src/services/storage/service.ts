@@ -1,7 +1,7 @@
 import type { TProject, TProjectMetadata } from "@/project/types";
 import { getProjectDurationFromScenes } from "@/timeline/scenes";
 import type { MediaAsset } from "@/media/types";
-import { IndexedDBAdapter } from "./indexeddb-adapter";
+import { deleteDatabase, IndexedDBAdapter } from "./indexeddb-adapter";
 import { OPFSAdapter } from "./opfs-adapter";
 import {
 	type StorageCapacityCheckResult,
@@ -20,6 +20,7 @@ import type { SavedSoundsData, SavedSound, SoundEffect } from "@/sounds/types";
 import {
 	migrations,
 	runStorageMigrations,
+	type MigrationProgress,
 } from "@/services/storage/migrations";
 import type { Bookmark, SceneTracks, TScene } from "@/timeline";
 import { roundMediaTime } from "@/wasm";
@@ -56,6 +57,7 @@ class StorageService {
 	private savedSoundsAdapter: IndexedDBAdapter<SavedSoundsData>;
 	private config: StorageConfig;
 	private migrationsPromise: Promise<void> | null = null;
+	private savingMediaIds = new Set<string>();
 
 	constructor() {
 		this.config = {
@@ -78,16 +80,23 @@ class StorageService {
 		});
 	}
 
-	private async ensureMigrations(): Promise<void> {
-		if (this.migrationsPromise) {
-			await this.migrationsPromise;
-			return;
-		}
-
-		this.migrationsPromise = runStorageMigrations({ migrations }).then(
+	ensureMigrations({
+		onProgress,
+	}: {
+		onProgress?: (progress: MigrationProgress) => void;
+	} = {}): Promise<void> {
+		this.migrationsPromise ??= runStorageMigrations({
+			migrations,
+			onProgress,
+		}).then(
 			() => undefined,
+			(error) => {
+				// 실패를 기억해 두면 다시 열어도 계속 실패합니다.
+				this.migrationsPromise = null;
+				throw error;
+			},
 		);
-		await this.migrationsPromise;
+		return this.migrationsPromise;
 	}
 
 	private getProjectMediaAdapters({ projectId }: { projectId: string }) {
@@ -291,31 +300,15 @@ class StorageService {
 		projectId: string;
 		mediaAsset: MediaAsset;
 	}): Promise<void> {
-		const { mediaMetadataAdapter, mediaAssetsAdapter } =
-			this.getProjectMediaAdapters({ projectId });
+		const { mediaAssetsAdapter } = this.getProjectMediaAdapters({ projectId });
 
-		const metadata: MediaAssetData = {
-			id: mediaAsset.id,
-			name: mediaAsset.name,
-			type: mediaAsset.type,
-			size: mediaAsset.file.size,
-			lastModified: mediaAsset.file.lastModified,
-			width: mediaAsset.width,
-			height: mediaAsset.height,
-			duration: mediaAsset.duration,
-			thumbnailUrl: mediaAsset.thumbnailUrl,
-			ephemeral: mediaAsset.ephemeral,
-		};
-
+		this.savingMediaIds.add(mediaAsset.id);
 		try {
 			await mediaAssetsAdapter.set({
 				key: mediaAsset.id,
 				value: mediaAsset.file,
 			});
-			await mediaMetadataAdapter.set({
-				key: mediaAsset.id,
-				value: metadata,
-			});
+			await this.listMediaAsset({ projectId, mediaAsset });
 		} catch (error) {
 			try {
 				await mediaAssetsAdapter.remove(mediaAsset.id);
@@ -330,6 +323,70 @@ class StorageService {
 			}
 
 			throw error;
+		} finally {
+			this.savingMediaIds.delete(mediaAsset.id);
+		}
+	}
+
+	/** 파일 목록에 올립니다. 원본 파일은 이미 저장되어 있어야 합니다. */
+	async listMediaAsset({
+		projectId,
+		mediaAsset,
+	}: {
+		projectId: string;
+		mediaAsset: MediaAsset;
+	}): Promise<void> {
+		const { mediaMetadataAdapter } = this.getProjectMediaAdapters({
+			projectId,
+		});
+
+		await mediaMetadataAdapter.set({
+			key: mediaAsset.id,
+			value: {
+				id: mediaAsset.id,
+				name: mediaAsset.name,
+				type: mediaAsset.type,
+				size: mediaAsset.file.size,
+				lastModified: mediaAsset.file.lastModified,
+				width: mediaAsset.width,
+				height: mediaAsset.height,
+				duration: mediaAsset.duration,
+				fps: mediaAsset.fps,
+				hasAudio: mediaAsset.hasAudio,
+				thumbnailUrl: mediaAsset.thumbnailUrl,
+				ephemeral: mediaAsset.ephemeral,
+			},
+		});
+	}
+
+	/** 파일 목록에서만 뺍니다. 원본은 실행 취소로 돌아올 수 있어 removeUnlistedMediaFiles가 나중에 지웁니다. */
+	async unlistMediaAsset({
+		projectId,
+		id,
+	}: {
+		projectId: string;
+		id: string;
+	}): Promise<void> {
+		const { mediaMetadataAdapter } = this.getProjectMediaAdapters({
+			projectId,
+		});
+		await mediaMetadataAdapter.remove(id);
+	}
+
+	/** 목록에 없는 원본을 지웁니다. 실행 취소로 돌아올 파일이 없을 때(영상을 열거나 닫을 때)만 부릅니다. */
+	async removeUnlistedMediaFiles({
+		projectId,
+	}: {
+		projectId: string;
+	}): Promise<void> {
+		const { mediaMetadataAdapter, mediaAssetsAdapter } =
+			this.getProjectMediaAdapters({ projectId });
+
+		for (const id of await mediaAssetsAdapter.list()) {
+			// 저장하는 중인 파일은 아직 목록에 없습니다. 목록보다 먼저 확인해야 방금 끝난 파일을 지우지 않습니다.
+			if (this.savingMediaIds.has(id)) continue;
+			if (await mediaMetadataAdapter.get(id)) continue;
+			await mediaAssetsAdapter.remove(id);
 		}
 	}
 
@@ -353,9 +410,10 @@ class StorageService {
 		let url: string;
 		if (metadata.type === "image" && (!file.type || file.type === "")) {
 			try {
-				const text = await file.text();
-				if (text.trim().startsWith("<svg")) {
-					const svgBlob = new Blob([text], { type: "image/svg+xml" });
+				// 저장한 파일은 종류를 잃으므로 앞부분만 읽어 SVG인지 봅니다.
+				const head = await file.slice(0, 4096).text();
+				if (/<svg[\s>]/i.test(head)) {
+					const svgBlob = new Blob([file], { type: "image/svg+xml" });
 					url = URL.createObjectURL(svgBlob);
 				} else {
 					url = URL.createObjectURL(file);
@@ -376,6 +434,8 @@ class StorageService {
 			width: metadata.width,
 			height: metadata.height,
 			duration: metadata.duration,
+			fps: metadata.fps,
+			hasAudio: metadata.hasAudio,
 			thumbnailUrl: metadata.thumbnailUrl,
 			ephemeral: metadata.ephemeral,
 		};
@@ -424,12 +484,9 @@ class StorageService {
 	}: {
 		projectId: string;
 	}): Promise<void> {
-		const { mediaMetadataAdapter, mediaAssetsAdapter } =
-			this.getProjectMediaAdapters({ projectId });
-
 		await Promise.all([
-			mediaMetadataAdapter.clear(),
-			mediaAssetsAdapter.clear(),
+			deleteDatabase({ dbName: `${this.config.mediaDb}-${projectId}` }),
+			this.getProjectMediaAdapters({ projectId }).mediaAssetsAdapter.destroy(),
 		]);
 	}
 

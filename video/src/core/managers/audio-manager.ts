@@ -2,7 +2,14 @@ import type { EditorCore } from "@/core";
 import { TICKS_PER_SECOND } from "@/wasm";
 import { clampRetimeRate, shouldMaintainPitch } from "@/retime/rate";
 import type { AudioClipSource } from "@/media/audio";
-import { createAudioContext, collectAudioClips } from "@/media/audio";
+import {
+	collectAudibleCandidates,
+	collectAudioClips,
+	createAudioContext,
+	decodeAudioRange,
+} from "@/media/audio";
+import type { MediaAsset } from "@/media/types";
+import type { SceneTracks } from "@/timeline";
 import {
 	buildAudioGainAutomation,
 	hasAnimatedVolume,
@@ -30,7 +37,7 @@ export class AudioManager {
 	private lookaheadSeconds = 2;
 	private scheduleIntervalMs = 500;
 	private clips: AudioClipSource[] = [];
-	private sinks = new Map<string, AudioBufferSink>();
+	private sinks = new Map<string, Promise<AudioBufferSink | null>>();
 	private inputs = new Map<string, Input>();
 	private activeClipIds = new Set<string>();
 	private clipIterators = new Map<
@@ -39,7 +46,9 @@ export class AudioManager {
 	>();
 	private queuedSources = new Set<AudioBufferSourceNode>();
 	private preparedClipBuffers = new Map<string, Promise<AudioBuffer | null>>();
-	private decodedBuffers = new Map<string, Promise<AudioBuffer | null>>();
+	private lastTracks: SceneTracks | null = null;
+	private lastMediaAssets: MediaAsset[] = [];
+	private lastAudioSignature = "";
 	private playbackSessionId = 0;
 	private lastIsPlaying = false;
 	private lastVolume = 1;
@@ -65,7 +74,6 @@ export class AudioManager {
 		this.unsubscribers = [];
 		this.disposeSinks();
 		this.preparedClipBuffers.clear();
-		this.decodedBuffers.clear();
 		if (this.audioContext) {
 			void this.audioContext.close();
 			this.audioContext = null;
@@ -109,9 +117,31 @@ export class AudioManager {
 	};
 
 	private handleTimelineChange = (): void => {
-		this.disposeSinks();
-		this.preparedClipBuffers.clear();
-		this.decodedBuffers.clear();
+		// 슬라이더를 끄는 동안의 미리보기는 저장된 트랙을 바꾸지 않습니다.
+		const tracks = this.editor.scenes.getActiveSceneOrNull()?.tracks ?? null;
+		const mediaAssets = this.editor.media.getAssets();
+		if (tracks === this.lastTracks && mediaAssets === this.lastMediaAssets) {
+			return;
+		}
+		const hasRemovedMedia = this.lastMediaAssets.some(
+			(asset) => !mediaAssets.includes(asset),
+		);
+		this.lastTracks = tracks;
+		this.lastMediaAssets = mediaAssets;
+		if (hasRemovedMedia) {
+			this.stopPlayback();
+			this.disposeSinks();
+			this.preparedClipBuffers.clear();
+		}
+
+		// 글자를 옮기는 것처럼 소리와 상관없는 편집에는 재생을 끊지 않습니다.
+		const signature = tracks
+			? this.buildAudioSignature({ tracks, mediaAssets })
+			: "";
+		if (signature === this.lastAudioSignature && !hasRemovedMedia) return;
+		this.lastAudioSignature = signature;
+		// 소리 장치가 켜지는 데 0.1~0.3초가 걸립니다. 처음 재생할 때 앞소리가 잘리지 않게 미리 켜 둡니다.
+		if (signature) this.ensureAudioContext();
 
 		if (!this.editor.playback.getIsPlaying()) return;
 
@@ -119,6 +149,32 @@ export class AudioManager {
 			time: this.editor.playback.getCurrentTime() / TICKS_PER_SECOND,
 		});
 	};
+
+	private buildAudioSignature({
+		tracks,
+		mediaAssets,
+	}: {
+		tracks: SceneTracks;
+		mediaAssets: MediaAsset[];
+	}): string {
+		const candidates = collectAudibleCandidates({ tracks, mediaAssets });
+		if (candidates.length === 0) return "";
+		return JSON.stringify(
+			candidates.map(
+				({ element, mediaAsset }) => [
+					element.id,
+					mediaAsset?.id,
+					element.startTime,
+					element.duration,
+					element.trimStart,
+					element.retime,
+					element.params.volume,
+					element.params.muted,
+					element.animations?.volume,
+				],
+			),
+		);
+	}
 
 	private ensureAudioContext(): AudioContext | null {
 		if (this.audioContext) return this.audioContext;
@@ -151,7 +207,8 @@ export class AudioManager {
 		if (!audioContext) return;
 
 		this.stopPlayback();
-		this.playbackSessionId++;
+		const sessionId = this.playbackSessionId;
+		const requestedAt = performance.now();
 		this.playbackLatencyCompensationSeconds = 0;
 
 		const tracks = this.editor.scenes.getActiveScene().tracks;
@@ -163,11 +220,29 @@ export class AudioManager {
 		if (audioContext.state === "suspended") {
 			await audioContext.resume();
 		}
+		// 처음 연 컨텍스트는 소리 장치가 켜질 때까지 시계가 멈춰 있습니다. 그대로 맞추면 소리가 그만큼 늦습니다.
+		while (
+			audioContext.currentTime === 0 &&
+			sessionId === this.playbackSessionId
+		) {
+			await new Promise((resolve) => setTimeout(resolve, 10));
+		}
 
-		this.clips = await collectAudioClips({ tracks, mediaAssets });
+		const clips = await collectAudioClips({ tracks, mediaAssets });
+		// 기다리는 사이 멈추거나 다른 곳으로 옮겼으면 그쪽이 이어받았습니다.
+		if (sessionId !== this.playbackSessionId) return;
 		if (!this.editor.playback.getIsPlaying()) return;
 
-		this.playbackStartTime = time;
+		this.clips = clips;
+		const preparedKeys = new Set(
+			clips.map((clip) => this.buildPreparedClipCacheKey({ clip })),
+		);
+		for (const key of this.preparedClipBuffers.keys()) {
+			if (!preparedKeys.has(key)) this.preparedClipBuffers.delete(key);
+		}
+
+		// 기다린 만큼 화면은 이미 나아갔습니다.
+		this.playbackStartTime = time + (performance.now() - requestedAt) / 1000;
 		this.playbackStartContextTime = audioContext.currentTime;
 
 		this.scheduleUpcomingClips();
@@ -194,23 +269,22 @@ export class AudioManager {
 			if (clip.startTime > windowEnd) continue;
 
 			this.activeClipIds.add(clip.id);
-			if (this.shouldUsePreparedClipBuffer({ clip })) {
-				void this.schedulePreparedClip({
-					clip,
-					startTime: currentTime,
-					sessionId: this.playbackSessionId,
-				});
-			} else {
-				void this.runClipIterator({
-					clip,
-					startTime: currentTime,
-					sessionId: this.playbackSessionId,
-				});
-			}
+			const request = {
+				clip,
+				startTime: currentTime,
+				sessionId: this.playbackSessionId,
+			};
+			const playing = this.shouldUsePreparedClipBuffer({ clip })
+				? this.schedulePreparedClip(request)
+				: this.runClipIterator(request);
+			playing.catch((error) => {
+				console.warn("Failed to play clip audio:", error);
+			});
 		}
 	}
 
 	private stopPlayback(): void {
+		this.playbackSessionId++;
 		if (this.scheduleTimer && typeof window !== "undefined") {
 			window.clearInterval(this.scheduleTimer);
 		}
@@ -264,6 +338,10 @@ export class AudioManager {
 				clipTime: iteratorStartTime - clip.startTime,
 				retime: clip.retime,
 			});
+		const sourceEndTime =
+			clip.trimStart +
+			getSourceTimeAtClipTime({ clipTime: clip.duration, retime: clip.retime });
+		const rate = clampRetimeRate({ rate: clip.retime?.rate ?? 1 });
 
 		const iterator = sink.buffers(sourceStartTime);
 		this.clipIterators.set(clip.id, iterator);
@@ -272,20 +350,23 @@ export class AudioManager {
 		for await (const { buffer, timestamp } of iterator) {
 			if (!this.editor.playback.getIsPlaying()) return;
 			if (sessionId !== this.playbackSessionId) return;
+			if (timestamp >= sourceEndTime) break;
+
+			// 첫 덩어리는 시작 자리보다 앞에서, 마지막 덩어리는 끝 자리를 넘어서까지 들어 있습니다.
+			const playFrom = Math.max(0, sourceStartTime - timestamp);
+			const playTo = Math.min(buffer.duration, sourceEndTime - timestamp);
+			if (playFrom >= playTo) continue;
 
 			const timelineTime =
 				clip.startTime +
 				getClipTimeAtSourceTime({
-					sourceTime: timestamp - clip.trimStart,
+					sourceTime: timestamp + playFrom - clip.trimStart,
 					retime: clip.retime,
 				});
-			if (timelineTime >= clipEnd) break;
 
 			const node = audioContext.createBufferSource();
 			node.buffer = buffer;
-			if (clip.retime) {
-				node.playbackRate.value = clampRetimeRate({ rate: clip.retime.rate });
-			}
+			node.playbackRate.value = rate;
 			const clipGain = audioContext.createGain();
 			clipGain.gain.value = clip.volume;
 			node.connect(clipGain);
@@ -297,12 +378,14 @@ export class AudioManager {
 				(timelineTime - this.playbackStartTime);
 
 			if (startTimestamp >= audioContext.currentTime) {
-				node.start(startTimestamp);
+				node.start(startTimestamp, playFrom, playTo - playFrom);
 				consecutiveDroppedBufferCount = 0;
 			} else {
 				const offset = audioContext.currentTime - startTimestamp;
-				if (offset < buffer.duration) {
-					node.start(audioContext.currentTime, offset);
+				// 배속이면 늦은 시간보다 그 배수만큼 앞질러야 따라잡습니다.
+				const lateFrom = playFrom + offset * rate;
+				if (lateFrom < playTo) {
+					node.start(audioContext.currentTime, lateFrom, playTo - lateFrom);
 					consecutiveDroppedBufferCount = 0;
 				} else {
 					consecutiveDroppedBufferCount += 1;
@@ -319,12 +402,11 @@ export class AudioManager {
 						}
 						const resyncStartTime = this.getPlaybackTime();
 						this.clipIterators.delete(clip.id);
-						void this.runClipIterator({
+						return this.runClipIterator({
 							clip,
 							startTime: resyncStartTime,
 							sessionId,
 						});
-						return;
 					}
 					continue;
 				}
@@ -339,7 +421,11 @@ export class AudioManager {
 
 			const aheadTime = timelineTime - this.getPlaybackTime();
 			if (aheadTime >= 1) {
-				await this.waitUntilCaughtUp({ timelineTime, targetAhead: 1 });
+				await this.waitUntilCaughtUp({
+					timelineTime,
+					targetAhead: 1,
+					sessionId,
+				});
 				if (sessionId !== this.playbackSessionId) return;
 			}
 		}
@@ -419,13 +505,18 @@ export class AudioManager {
 	private waitUntilCaughtUp({
 		timelineTime,
 		targetAhead,
+		sessionId,
 	}: {
 		timelineTime: number;
 		targetAhead: number;
+		sessionId: number;
 	}): Promise<void> {
 		return new Promise((resolve) => {
 			const checkInterval = setInterval(() => {
-				if (!this.editor.playback.getIsPlaying()) {
+				if (
+					!this.editor.playback.getIsPlaying() ||
+					sessionId !== this.playbackSessionId
+				) {
 					clearInterval(checkInterval);
 					resolve();
 					return;
@@ -523,12 +614,9 @@ export class AudioManager {
 		clip: AudioClipSource;
 	}): string {
 		return JSON.stringify({
-			id: clip.id,
 			sourceKey: clip.sourceKey,
-			startTime: clip.startTime,
 			duration: clip.duration,
 			trimStart: clip.trimStart,
-			trimEnd: clip.trimEnd,
 			retime: clip.retime ?? null,
 		});
 	}
@@ -550,15 +638,25 @@ export class AudioManager {
 				return null;
 			}
 
-			const decodedBuffer = await this.getDecodedBuffer({ clip });
-			if (!decodedBuffer) {
+			const decoded = await decodeAudioRange({
+				file: clip.file,
+				startTime: clip.trimStart,
+				endTime:
+					clip.trimStart +
+					getSourceTimeAtClipTime({
+						clipTime: clip.duration,
+						retime: clip.retime,
+					}),
+				sampleRate: audioContext.sampleRate,
+			});
+			if (!decoded) {
 				return null;
 			}
 
 			return await renderRetimedBuffer({
 				audioContext,
-				sourceBuffer: decodedBuffer,
-				trimStart: clip.trimStart,
+				sourceBuffer: decoded.buffer,
+				trimStart: clip.trimStart - decoded.startTime,
 				clipDuration: clip.duration,
 				retime: clip.retime,
 				maintainPitch: clip.retime?.maintainPitch === true,
@@ -569,129 +667,33 @@ export class AudioManager {
 		return promise;
 	}
 
-	private async getDecodedBuffer({
-		clip,
-	}: {
-		clip: AudioClipSource;
-	}): Promise<AudioBuffer | null> {
-		const existing = this.decodedBuffers.get(clip.sourceKey);
-		if (existing) {
-			return existing;
-		}
-
-		const promise = this.decodeClipBuffer({ clip });
-		this.decodedBuffers.set(clip.sourceKey, promise);
-		return promise;
-	}
-
-	private async decodeClipBuffer({
-		clip,
-	}: {
-		clip: AudioClipSource;
-	}): Promise<AudioBuffer | null> {
-		const audioContext = this.ensureAudioContext();
-		if (!audioContext) {
-			return null;
-		}
-
-		const input = new Input({
-			source: new BlobSource(clip.file),
-			formats: ALL_FORMATS,
-		});
-
-		try {
-			const audioTrack = await input.getPrimaryAudioTrack();
-			if (!audioTrack) {
-				return null;
-			}
-
-			const sink = new AudioBufferSink(audioTrack);
-			const chunks: AudioBuffer[] = [];
-			let totalSamples = 0;
-
-			for await (const { buffer } of sink.buffers(0)) {
-				chunks.push(buffer);
-				totalSamples += buffer.length;
-			}
-
-			if (chunks.length === 0) {
-				return null;
-			}
-
-			const targetSampleRate = audioContext.sampleRate;
-			const nativeSampleRate = chunks[0].sampleRate;
-			const numChannels = Math.min(2, chunks[0].numberOfChannels);
-			const nativeChannels = Array.from(
-				{ length: numChannels },
-				() => new Float32Array(totalSamples),
-			);
-
-			let offset = 0;
-			for (const chunk of chunks) {
-				for (let channel = 0; channel < numChannels; channel++) {
-					nativeChannels[channel].set(
-						chunk.getChannelData(Math.min(channel, chunk.numberOfChannels - 1)),
-						offset,
-					);
-				}
-				offset += chunk.length;
-			}
-
-			const outputSamples = Math.ceil(
-				totalSamples * (targetSampleRate / nativeSampleRate),
-			);
-			const offlineContext = new OfflineAudioContext(
-				numChannels,
-				outputSamples,
-				targetSampleRate,
-			);
-			const nativeBuffer = audioContext.createBuffer(
-				numChannels,
-				totalSamples,
-				nativeSampleRate,
-			);
-
-			for (let channel = 0; channel < numChannels; channel++) {
-				nativeBuffer.copyToChannel(nativeChannels[channel], channel);
-			}
-
-			const sourceNode = offlineContext.createBufferSource();
-			sourceNode.buffer = nativeBuffer;
-			sourceNode.connect(offlineContext.destination);
-			sourceNode.start(0);
-
-			return await offlineContext.startRendering();
-		} catch (error) {
-			console.warn("Failed to decode clip audio:", error);
-			return null;
-		} finally {
-			input.dispose();
-		}
-	}
-
-	private async getAudioSink({
+	private getAudioSink({
 		clip,
 	}: {
 		clip: AudioClipSource;
 	}): Promise<AudioBufferSink | null> {
-		const existingSink = this.sinks.get(clip.sourceKey);
-		if (existingSink) return existingSink;
+		// 같은 파일을 자른 조각들이 한꺼번에 찾아도 한 번만 엽니다.
+		let sink = this.sinks.get(clip.sourceKey);
+		if (!sink) {
+			sink = this.openAudioSink({ clip });
+			this.sinks.set(clip.sourceKey, sink);
+		}
+		return sink;
+	}
 
+	private async openAudioSink({
+		clip,
+	}: {
+		clip: AudioClipSource;
+	}): Promise<AudioBufferSink | null> {
 		try {
 			const input = new Input({
 				source: new BlobSource(clip.file),
 				formats: ALL_FORMATS,
 			});
-			const audioTrack = await input.getPrimaryAudioTrack();
-			if (!audioTrack) {
-				input.dispose();
-				return null;
-			}
-
-			const sink = new AudioBufferSink(audioTrack);
 			this.inputs.set(clip.sourceKey, input);
-			this.sinks.set(clip.sourceKey, sink);
-			return sink;
+			const audioTrack = await input.getPrimaryAudioTrack();
+			return audioTrack ? new AudioBufferSink(audioTrack) : null;
 		} catch (error) {
 			console.warn("Failed to initialize audio sink:", error);
 			return null;

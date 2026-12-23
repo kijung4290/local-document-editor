@@ -45,6 +45,8 @@ export function useKeybindingsListener() {
 
 			if (isTextInput) return;
 			if (boundAction === "paste-copied") {
+				// Ctrl+V는 붙여넣기 이벤트로 이어지게 둡니다. 바깥에서 복사한 파일이 있는지는 use-paste-media가 봅니다.
+				if (binding === "ctrl+v") return;
 				if (!editor.clipboard.hasEntry()) return;
 				ev.preventDefault();
 				invokeAction("paste-copied", undefined, "keypress");

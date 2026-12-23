@@ -1,8 +1,9 @@
 "use client";
 
-import { createAudioContext } from "@/media/audio";
+import { ALL_FORMATS, AudioBufferSink, BlobSource, Input } from "mediabunny";
 import {
 	buildSourceWaveformSummary,
+	createWaveformSummaryBuilder,
 	type SourceWaveformSummary,
 } from "@/media/waveform-summary";
 
@@ -15,6 +16,7 @@ interface GetSourceWaveformSummaryArgs {
 
 export class WaveformCache {
 	private summaries = new Map<string, Promise<SourceWaveformSummary>>();
+	private queue: Promise<unknown> = Promise.resolve();
 
 	getSourceSummary({
 		sourceKey,
@@ -27,17 +29,25 @@ export class WaveformCache {
 			return existing;
 		}
 
-		const promise = this.buildSummary({
-			sourceKey,
-			audioBuffer,
-			sourceFile,
-			audioUrl,
-		}).catch((error) => {
-			this.summaries.delete(sourceKey);
-			throw error;
+		// 영상을 열 때 모든 파일을 한꺼번에 풀지 않도록 하나씩 합니다.
+		const promise = this.queue.then(() => {
+			// 기다리는 사이 영상을 닫았거나 파일을 뺐으면 풀지 않습니다.
+			if (this.summaries.get(sourceKey) !== promise) {
+				throw new Error("Waveform request was cleared");
+			}
+			return this.buildSummary({
+				sourceKey,
+				audioBuffer,
+				sourceFile,
+				audioUrl,
+			});
 		});
-
 		this.summaries.set(sourceKey, promise);
+		this.queue = promise.catch(() => {
+			if (this.summaries.get(sourceKey) === promise) {
+				this.summaries.delete(sourceKey);
+			}
+		});
 		return promise;
 	}
 
@@ -59,27 +69,37 @@ export class WaveformCache {
 			return buildSourceWaveformSummary({ sourceKey, buffer: audioBuffer });
 		}
 
-		let arrayBuffer: ArrayBuffer | null = null;
-		if (sourceFile) {
-			arrayBuffer = await sourceFile.arrayBuffer();
-		} else if (audioUrl) {
+		let blob: Blob | null = sourceFile ?? null;
+		if (!blob && audioUrl) {
 			const response = await fetch(audioUrl);
 			if (!response.ok) {
 				throw new Error(`Failed to fetch waveform source: ${response.status}`);
 			}
-			arrayBuffer = await response.arrayBuffer();
+			blob = await response.blob();
 		}
 
-		if (!arrayBuffer) {
+		if (!blob) {
 			throw new Error(`No waveform source available for ${sourceKey}`);
 		}
 
-		const audioContext = createAudioContext();
+		// 파일을 통째로 올리지 않고 조금씩 풀면서 높이만 남깁니다.
+		const input = new Input({
+			source: new BlobSource(blob),
+			formats: ALL_FORMATS,
+		});
 		try {
-			const buffer = await audioContext.decodeAudioData(arrayBuffer.slice(0));
-			return buildSourceWaveformSummary({ sourceKey, buffer });
+			const audioTrack = await input.getPrimaryAudioTrack();
+			if (!audioTrack) {
+				throw new Error(`No audio track in ${sourceKey}`);
+			}
+			const builder = createWaveformSummaryBuilder({ sourceKey });
+			const sink = new AudioBufferSink(audioTrack);
+			for await (const { buffer, timestamp } of sink.buffers(0)) {
+				builder.add({ buffer, timestamp });
+			}
+			return builder.finish();
 		} finally {
-			void audioContext.close();
+			input.dispose();
 		}
 	}
 }

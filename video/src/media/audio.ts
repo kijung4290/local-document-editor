@@ -28,18 +28,8 @@ import {
 
 const MAX_AUDIO_CHANNELS = 2;
 const EXPORT_SAMPLE_RATE = 44100;
-
-export interface CollectedAudioElement {
-	timelineElement: AudioCapableElement;
-	buffer: AudioBuffer;
-	startTime: number;
-	duration: number;
-	trimStart: number;
-	trimEnd: number;
-	volume: number;
-	muted: boolean;
-	retime?: RetimeConfig;
-}
+const MAX_TIMESTAMP_DRIFT = 0.05;
+const GAIN_BLOCK_SAMPLES = 64;
 
 export function createAudioContext({
 	sampleRate,
@@ -67,8 +57,14 @@ export async function decodeAudioToFloat32({
 	sampleRate?: number;
 }): Promise<DecodedAudio> {
 	const audioContext = createAudioContext({ sampleRate });
-	const arrayBuffer = await audioBlob.arrayBuffer();
-	const audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
+	let audioBuffer: AudioBuffer;
+	try {
+		audioBuffer = await audioContext.decodeAudioData(
+			await audioBlob.arrayBuffer(),
+		);
+	} finally {
+		void audioContext.close();
+	}
 
 	// mix down to mono
 	const numChannels = audioBuffer.numberOfChannels;
@@ -133,137 +129,27 @@ export function timelineHasAudio({
 	);
 }
 
-export async function collectAudioElements({
-	tracks,
-	mediaAssets,
-	audioContext,
+/**
+ * 파일에서 쓰는 구간의 소리만 풉니다. 긴 파일을 통째로 풀면 3분에 60MB씩 쌓입니다.
+ * 돌려주는 buffer의 첫 표본은 파일의 startTime초 자리입니다.
+ */
+export async function decodeAudioRange({
+	file,
+	startTime,
+	endTime,
+	sampleRate,
 }: {
-	tracks: SceneTracks;
-	mediaAssets: MediaAsset[];
-	audioContext: AudioContext;
-}): Promise<CollectedAudioElement[]> {
-	const candidates = collectAudibleCandidates({ tracks, mediaAssets });
-	const mediaMap = new Map<string, MediaAsset>(
-		mediaAssets.map((media) => [media.id, media]),
-	);
-	const pendingElements: Array<Promise<CollectedAudioElement | null>> = [];
-
-	for (const { element, mediaAsset } of candidates) {
-		if (element.type === "audio") {
-			pendingElements.push(
-				resolveAudioBufferForElement({
-					element,
-					mediaMap,
-					audioContext,
-				}).then((audioBuffer) => {
-					if (!audioBuffer) return null;
-					return {
-						timelineElement: element,
-						buffer: audioBuffer,
-						startTime: element.startTime / TICKS_PER_SECOND,
-						duration: element.duration / TICKS_PER_SECOND,
-						trimStart: element.trimStart / TICKS_PER_SECOND,
-						trimEnd: element.trimEnd / TICKS_PER_SECOND,
-						volume: resolveEffectiveAudioGain({
-							element,
-							trackMuted: false,
-							localTime: 0,
-						}),
-						muted: isElementMuted({ element }),
-						retime: element.retime,
-					};
-				}),
-			);
-			continue;
-		}
-
-		if (element.type === "video") {
-			if (!mediaAsset || !mediaSupportsAudio({ media: mediaAsset })) continue;
-
-			pendingElements.push(
-				resolveAudioBufferForAsset({
-					asset: mediaAsset,
-					audioContext,
-				}).then((audioBuffer) => {
-					if (!audioBuffer) return null;
-					return {
-						timelineElement: element,
-						buffer: audioBuffer,
-						startTime: element.startTime / TICKS_PER_SECOND,
-						duration: element.duration / TICKS_PER_SECOND,
-						trimStart: element.trimStart / TICKS_PER_SECOND,
-						trimEnd: element.trimEnd / TICKS_PER_SECOND,
-						volume: resolveEffectiveAudioGain({
-							element,
-							trackMuted: false,
-							localTime: 0,
-						}),
-						muted: isElementMuted({ element }),
-						retime: element.retime,
-					};
-				}),
-			);
-		}
-	}
-
-	const resolvedElements = await Promise.all(pendingElements);
-	const audioElements: CollectedAudioElement[] = [];
-	for (const element of resolvedElements) {
-		if (element) audioElements.push(element);
-	}
-	return audioElements;
-}
-
-async function resolveAudioBufferForElement({
-	element,
-	mediaMap,
-	audioContext,
-}: {
-	element: AudioElement;
-	mediaMap: Map<string, MediaAsset>;
-	audioContext: AudioContext;
-}): Promise<AudioBuffer | null> {
-	try {
-		if (element.sourceType === "upload") {
-			const asset = mediaMap.get(element.mediaId);
-			if (!asset) return null;
-			return await resolveAudioBufferForAsset({ asset, audioContext });
-		}
-
-		if (element.buffer) return element.buffer;
-
-		const response = await fetch(element.sourceUrl);
-		if (!response.ok) {
-			throw new Error(`Library audio fetch failed: ${response.status}`);
-		}
-
-		const arrayBuffer = await response.arrayBuffer();
-		return await audioContext.decodeAudioData(arrayBuffer.slice(0));
-	} catch (error) {
-		console.warn("Failed to decode audio:", error);
-		return null;
-	}
-}
-
-async function resolveAudioBufferForAsset({
-	asset,
-	audioContext,
-}: {
-	asset: MediaAsset;
-	audioContext: AudioContext;
-}): Promise<AudioBuffer | null> {
-	if (asset.type === "audio") {
-		try {
-			const arrayBuffer = await asset.file.arrayBuffer();
-			return await audioContext.decodeAudioData(arrayBuffer.slice(0));
-		} catch (error) {
-			console.warn("Failed to decode audio asset:", error);
-			return null;
-		}
-	}
-
+	file: File;
+	startTime: number;
+	endTime: number;
+	sampleRate: number;
+}): Promise<{ buffer: AudioBuffer; startTime: number } | null> {
+	// 풀기 시작한 직후의 소리는 온전하지 않아 1초 앞에서 시작합니다.
+	// 정수 초에 맞추면 표본율을 바꿔도 파일 전체를 푼 것과 표본 자리가 같습니다.
+	const from = Math.max(0, Math.floor(startTime) - 1);
+	const to = Math.ceil(endTime) + 1;
 	const input = new Input({
-		source: new BlobSource(asset.file),
+		source: new BlobSource(file),
 		formats: ALL_FORMATS,
 	});
 
@@ -271,76 +157,81 @@ async function resolveAudioBufferForAsset({
 		const audioTrack = await input.getPrimaryAudioTrack();
 		if (!audioTrack) return null;
 
+		let native: AudioBuffer | null = null;
+		let offset = Number.NEGATIVE_INFINITY;
 		const sink = new AudioBufferSink(audioTrack);
-		const targetSampleRate = audioContext.sampleRate;
+		for await (const { buffer, timestamp } of sink.buffers(from, to)) {
+			native ??= new AudioBuffer({
+				numberOfChannels: Math.min(MAX_AUDIO_CHANNELS, buffer.numberOfChannels),
+				length: (to - from) * buffer.sampleRate,
+				sampleRate: buffer.sampleRate,
+			});
 
-		const chunks: AudioBuffer[] = [];
-		let totalSamples = 0;
-
-		for await (const { buffer } of sink.buffers(0)) {
-			chunks.push(buffer);
-			totalSamples += buffer.length;
-		}
-
-		if (chunks.length === 0) return null;
-
-		const nativeSampleRate = chunks[0].sampleRate;
-		const numChannels = Math.min(
-			MAX_AUDIO_CHANNELS,
-			chunks[0].numberOfChannels,
-		);
-
-		const nativeChannels = Array.from(
-			{ length: numChannels },
-			() => new Float32Array(totalSamples),
-		);
-		let offset = 0;
-		for (const chunk of chunks) {
-			for (let channel = 0; channel < numChannels; channel++) {
-				const sourceData = chunk.getChannelData(
-					Math.min(channel, chunk.numberOfChannels - 1),
-				);
-				nativeChannels[channel].set(sourceData, offset);
+			// 시각은 반올림된 값이라 이어지는 소리는 그대로 붙이고, 소리가 끊긴 곳에서만 시각을 따릅니다.
+			const position = Math.round((timestamp - from) * buffer.sampleRate);
+			if (Math.abs(position - offset) > buffer.sampleRate * MAX_TIMESTAMP_DRIFT) {
+				offset = position;
 			}
-			offset += chunk.length;
+			if (offset < native.length) {
+				for (let channel = 0; channel < native.numberOfChannels; channel++) {
+					native.copyToChannel(
+						buffer
+							.getChannelData(Math.min(channel, buffer.numberOfChannels - 1))
+							.subarray(Math.max(0, -offset)),
+						channel,
+						Math.max(0, offset),
+					);
+				}
+			}
+			offset += buffer.length;
+		}
+		if (!native) return null;
+		if (native.sampleRate === sampleRate) {
+			return { buffer: native, startTime: from };
 		}
 
-		// use OfflineAudioContext for high-quality resampling to target rate
-		const outputSamples = Math.ceil(
-			totalSamples * (targetSampleRate / nativeSampleRate),
-		);
 		const offlineContext = new OfflineAudioContext(
-			numChannels,
-			outputSamples,
-			targetSampleRate,
+			native.numberOfChannels,
+			(to - from) * sampleRate,
+			sampleRate,
 		);
-
-		const nativeBuffer = audioContext.createBuffer(
-			numChannels,
-			totalSamples,
-			nativeSampleRate,
-		);
-		for (let ch = 0; ch < numChannels; ch++) {
-			nativeBuffer.copyToChannel(nativeChannels[ch], ch);
-		}
-
 		const sourceNode = offlineContext.createBufferSource();
-		sourceNode.buffer = nativeBuffer;
+		sourceNode.buffer = native;
 		sourceNode.connect(offlineContext.destination);
 		sourceNode.start(0);
-
-		return await offlineContext.startRendering();
+		return { buffer: await offlineContext.startRendering(), startTime: from };
 	} catch (error) {
-		console.warn("Failed to decode asset audio:", error);
+		console.warn("Failed to decode audio:", error);
 		return null;
 	} finally {
 		input.dispose();
 	}
 }
 
+/**
+ * 소리 파일은 통째로 풉니다. MP3 같은 파일은 앞에 붙은 빈 소리를 브라우저가 걷어 내는데,
+ * 구간만 풀면 그 빈 소리(약 25ms)만큼 늦어집니다.
+ */
+async function decodeAudioFile({
+	file,
+	context,
+}: {
+	file: File;
+	context: BaseAudioContext;
+}): Promise<{ buffer: AudioBuffer; startTime: number } | null> {
+	try {
+		const buffer = await context.decodeAudioData(await file.arrayBuffer());
+		return { buffer, startTime: 0 };
+	} catch (error) {
+		console.warn("Failed to decode audio file:", error);
+		return null;
+	}
+}
+
 interface AudioMixSource {
 	timelineElement: AudioCapableElement;
 	file: File;
+	isAudioFile: boolean;
 	startTime: number;
 	duration: number;
 	trimStart: number;
@@ -384,6 +275,7 @@ async function fetchLibraryAudioSource({
 		return {
 			timelineElement: element,
 			file,
+			isAudioFile: true,
 			startTime: element.startTime / TICKS_PER_SECOND,
 			duration: element.duration / TICKS_PER_SECOND,
 			trimStart: element.trimStart / TICKS_PER_SECOND,
@@ -422,10 +314,10 @@ async function fetchLibraryAudioClip({
 			id: element.id,
 			sourceKey: element.id,
 			file,
-			startTime: element.startTime,
-			duration: element.duration,
-			trimStart: element.trimStart,
-			trimEnd: element.trimEnd,
+			startTime: element.startTime / TICKS_PER_SECOND,
+			duration: element.duration / TICKS_PER_SECOND,
+			trimStart: element.trimStart / TICKS_PER_SECOND,
+			trimEnd: element.trimEnd / TICKS_PER_SECOND,
 			volume,
 			muted,
 			retime: element.retime,
@@ -448,6 +340,7 @@ function collectMediaAudioSource({
 	return {
 		timelineElement: element,
 		file: mediaAsset.file,
+		isAudioFile: mediaAsset.type === "audio",
 		startTime: element.startTime / TICKS_PER_SECOND,
 		duration: element.duration / TICKS_PER_SECOND,
 		trimStart: element.trimStart / TICKS_PER_SECOND,
@@ -622,66 +515,100 @@ export async function collectAudioClips({
 	return clips;
 }
 
+/** 같은 파일에서 겹치거나 이어지는 구간을 쓰는 조각을 묶습니다. 묶음마다 한 번만 풀면 됩니다. */
+function groupByUsedRange({ sources }: { sources: AudioMixSource[] }) {
+	const groups: Array<{
+		file: File;
+		startTime: number;
+		endTime: number;
+		sources: AudioMixSource[];
+	}> = [];
+
+	for (const source of sources.toSorted((a, b) => a.trimStart - b.trimStart)) {
+		const { file, isAudioFile, trimStart: startTime, duration, retime } = source;
+		const endTime =
+			startTime + getSourceTimeAtClipTime({ clipTime: duration, retime });
+		const group = groups.find(
+			(group) =>
+				group.file === file &&
+				(isAudioFile || startTime <= group.endTime + 1),
+		);
+		if (group) {
+			group.endTime = Math.max(group.endTime, endTime);
+			group.sources.push(source);
+		} else {
+			groups.push({ file, startTime, endTime, sources: [source] });
+		}
+	}
+
+	return groups;
+}
+
 export async function createTimelineAudioBuffer({
 	tracks,
 	mediaAssets,
 	duration,
 	sampleRate = EXPORT_SAMPLE_RATE,
-	audioContext,
 }: {
 	tracks: SceneTracks;
 	mediaAssets: MediaAsset[];
 	duration: number;
 	sampleRate?: number;
-	audioContext?: AudioContext;
 }): Promise<AudioBuffer | null> {
-	const context = audioContext ?? createAudioContext({ sampleRate });
-
-	const audioElements = await collectAudioElements({
-		tracks,
-		mediaAssets,
-		audioContext: context,
-	});
-
-	if (audioElements.length === 0) return null;
+	const candidates = collectAudibleCandidates({ tracks, mediaAssets });
+	let hasAudio = candidates.some(({ element }) => isElementMuted({ element }));
+	const sources = await collectAudioMixSources({ tracks, mediaAssets });
 
 	const outputChannels = 2;
 	const durationSeconds = duration / TICKS_PER_SECOND;
 	const outputLength = Math.ceil(durationSeconds * sampleRate);
+	// 버퍼만 만들 때는 닫지 않아도 되는 오프라인 컨텍스트로 충분합니다.
+	const context = new OfflineAudioContext(outputChannels, 1, sampleRate);
 	const outputBuffer = context.createBuffer(
 		outputChannels,
 		outputLength,
 		sampleRate,
 	);
 
-	for (const element of audioElements) {
-		if (element.muted) continue;
+	// 한꺼번에 풀면 묶음 수만큼 메모리를 쓰므로 하나씩 풀어 섞고 버립니다.
+	for (const { file, startTime, endTime, sources: group } of groupByUsedRange({
+		sources,
+	})) {
+		const decoded = group[0].isAudioFile
+			? await decodeAudioFile({ file, context })
+			: await decodeAudioRange({ file, startTime, endTime, sampleRate });
+		if (!decoded) continue;
+		hasAudio = true;
 
-		const renderedBuffer = shouldMaintainPitch({
-			rate: element.retime?.rate ?? 1,
-			maintainPitch: element.retime?.maintainPitch,
-		})
-			? await renderRetimedBuffer({
-					audioContext: context,
-					sourceBuffer: element.buffer,
-					trimStart: element.trimStart,
-					clipDuration: element.duration,
-					retime: element.retime,
-					maintainPitch: true,
-				})
-			: undefined;
+		for (const element of group) {
+			const trimStart = element.trimStart - decoded.startTime;
+			const renderedBuffer = shouldMaintainPitch({
+				rate: element.retime?.rate ?? 1,
+				maintainPitch: element.retime?.maintainPitch,
+			})
+				? await renderRetimedBuffer({
+						audioContext: context,
+						sourceBuffer: decoded.buffer,
+						trimStart,
+						clipDuration: element.duration,
+						retime: element.retime,
+						maintainPitch: true,
+					})
+				: undefined;
 
-		mixAudioChannels({
-			element,
-			buffer: renderedBuffer ?? element.buffer,
-			trimStart: renderedBuffer ? 0 : element.trimStart,
-			retime: renderedBuffer ? undefined : element.retime,
-			outputBuffer,
-			outputLength,
-			sampleRate,
-		});
+			mixAudioChannels({
+				element,
+				buffer: renderedBuffer ?? decoded.buffer,
+				trimStart: renderedBuffer ? 0 : trimStart,
+				retime: renderedBuffer ? undefined : element.retime,
+				outputBuffer,
+				outputLength,
+				sampleRate,
+			});
+		}
 	}
 
+	if (!hasAudio) return null;
 	return await applyAudioMasteringToBuffer({ audioBuffer: outputBuffer });
 }
 
@@ -811,6 +738,39 @@ export function extractRmsRange({
 	});
 }
 
+/**
+ * 표본마다 키프레임을 계산하면 1초에 88,200번이라, 64표본마다 계산하고 사이는 곧게 잇습니다.
+ * 딱 끊어 바뀌는 자리처럼 곧게 이으면 달라지는 곳만 표본마다 계산합니다.
+ */
+function fillGainBlock({
+	element,
+	startSample,
+	sampleRate,
+	gains,
+}: {
+	element: AudioCapableElement;
+	startSample: number;
+	sampleRate: number;
+	gains: Float32Array;
+}): void {
+	const gainAt = (index: number) =>
+		resolveEffectiveAudioGain({
+			element,
+			localTime: (startSample + index) / sampleRate,
+		});
+	const first = gainAt(0);
+	const last = gainAt(gains.length);
+	const middle = gainAt(gains.length / 2);
+	const isStraight =
+		Math.abs((first + last) / 2 - middle) <= Math.max(first, last) * 1e-3;
+
+	for (let index = 0; index < gains.length; index++) {
+		gains[index] = isStraight
+			? first + ((last - first) * index) / gains.length
+			: gainAt(index);
+	}
+}
+
 function mixAudioChannels({
 	element,
 	buffer,
@@ -820,7 +780,7 @@ function mixAudioChannels({
 	outputLength,
 	sampleRate,
 }: {
-	element: CollectedAudioElement;
+	element: AudioMixSource;
 	buffer: AudioBuffer;
 	trimStart: number;
 	retime?: RetimeConfig;
@@ -831,37 +791,47 @@ function mixAudioChannels({
 	const { startTime, duration: elementDuration } = element;
 
 	const outputStartSample = Math.floor(startTime * sampleRate);
-	const renderedLength = Math.ceil(elementDuration * sampleRate);
+	const renderedLength = Math.min(
+		Math.ceil(elementDuration * sampleRate),
+		outputLength - outputStartSample,
+	);
+	const isAnimated = hasAnimatedVolume({ element: element.timelineElement });
+	const gains = new Float32Array(GAIN_BLOCK_SAMPLES).fill(element.volume);
 
-	const outputChannels = 2;
-	for (let channel = 0; channel < outputChannels; channel++) {
-		const outputData = outputBuffer.getChannelData(channel);
-		const sourceChannel = Math.min(channel, buffer.numberOfChannels - 1);
-		const sourceData = buffer.getChannelData(sourceChannel);
+	const channels = [0, 1].map((channel) => ({
+		output: outputBuffer.getChannelData(channel),
+		source: buffer.getChannelData(
+			Math.min(channel, buffer.numberOfChannels - 1),
+		),
+	}));
 
-		for (let i = 0; i < renderedLength; i++) {
-			const outputIndex = outputStartSample + i;
-			if (outputIndex >= outputLength) break;
+	for (let start = 0; start < renderedLength; start += GAIN_BLOCK_SAMPLES) {
+		if (isAnimated) {
+			fillGainBlock({
+				element: element.timelineElement,
+				startSample: start,
+				sampleRate,
+				gains,
+			});
+		}
 
-			const clipTime = i / sampleRate;
+		const end = Math.min(start + GAIN_BLOCK_SAMPLES, renderedLength);
+		for (let i = start; i < end; i++) {
 			const sourceTime =
-				trimStart + getSourceTimeAtClipTime({ clipTime, retime });
+				trimStart +
+				getSourceTimeAtClipTime({ clipTime: i / sampleRate, retime });
 			const sourceIndex = sourceTime * buffer.sampleRate;
-			if (sourceIndex >= sourceData.length) break;
+			if (sourceIndex >= buffer.length) return;
 
 			const lowerIndex = Math.floor(sourceIndex);
-			const upperIndex = Math.min(sourceData.length - 1, lowerIndex + 1);
+			const upperIndex = Math.min(buffer.length - 1, lowerIndex + 1);
 			const fraction = sourceIndex - lowerIndex;
-			const gain = hasAnimatedVolume({ element: element.timelineElement })
-				? resolveEffectiveAudioGain({
-						element: element.timelineElement,
-						localTime: clipTime,
-					})
-				: element.volume;
-			outputData[outputIndex] +=
-				(sourceData[lowerIndex] * (1 - fraction) +
-					sourceData[upperIndex] * fraction) *
-				gain;
+			for (const { output, source } of channels) {
+				output[outputStartSample + i] +=
+					(source[lowerIndex] * (1 - fraction) +
+						source[upperIndex] * fraction) *
+					gains[i - start];
+			}
 		}
 	}
 }

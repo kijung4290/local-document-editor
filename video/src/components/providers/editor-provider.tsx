@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { EditorCore } from "@/core";
 import { useEditor } from "@/editor/use-editor";
 import { useKeybindingsListener } from "@/actions/use-keybindings";
@@ -59,7 +60,7 @@ export function EditorProvider({ projectId, children }: EditorProviderProps) {
 						});
 						router.replace(`/editor/${newProjectId}`);
 					} catch (_createErr) {
-						setError("Failed to create project");
+						setError("새 영상을 만들지 못했습니다");
 						setIsLoading(false);
 					}
 				} else {
@@ -70,7 +71,7 @@ export function EditorProvider({ projectId, children }: EditorProviderProps) {
 						setError(wasmPanic);
 					} else {
 						setError(
-							err instanceof Error ? err.message : "Failed to load project",
+							err instanceof Error ? err.message : "알 수 없는 문제입니다",
 						);
 					}
 					setIsLoading(false);
@@ -89,7 +90,17 @@ export function EditorProvider({ projectId, children }: EditorProviderProps) {
 		return (
 			<div className="bg-background flex h-screen w-screen items-center justify-center">
 				<div className="flex flex-col items-center gap-4">
+					<p className="text-sm">영상을 열지 못했습니다</p>
 					<p className="text-destructive text-sm">{error}</p>
+					<Button
+						variant="outline"
+						onClick={() => {
+							EditorCore.getInstance().project.closeProject();
+							router.push("/projects");
+						}}
+					>
+						영상 목록으로
+					</Button>
 				</div>
 			</div>
 		);

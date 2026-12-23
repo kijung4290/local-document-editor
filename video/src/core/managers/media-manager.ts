@@ -21,6 +21,11 @@ export class MediaManager {
 		projectId: string;
 		asset: Omit<MediaAsset, "id">;
 	}): Promise<MediaAsset | null> {
+		// 파일을 읽는 사이 다른 영상을 열었으면 그 영상에 섞이지 않게 합니다.
+		const isActive = () =>
+			this.editor.project.getActiveOrNull()?.metadata.id === projectId;
+		if (!isActive()) return null;
+
 		const newAsset: MediaAsset = {
 			...asset,
 			id: generateUUID(),
@@ -31,6 +36,7 @@ export class MediaManager {
 
 		try {
 			await storageService.saveMediaAsset({ projectId, mediaAsset: newAsset });
+			if (!isActive()) return null;
 			this.editor.project.ratchetFpsForImportedMedia({
 				importedAssets: [newAsset],
 			});
@@ -40,11 +46,11 @@ export class MediaManager {
 			this.assets = this.assets.filter((asset) => asset.id !== newAsset.id);
 			this.notify();
 
-			if (storageService.isQuotaExceededError({ error })) {
-				toast.error("저장 공간이 모자랍니다", {
-					description: error instanceof Error ? error.message : undefined,
-				});
-			}
+			toast.error(`파일을 저장하지 못했습니다: ${newAsset.name}`, {
+				description: storageService.isQuotaExceededError({ error })
+					? (error as Error).message
+					: "다시 불러와 주세요",
+			});
 
 			return null;
 		}
@@ -88,6 +94,13 @@ export class MediaManager {
 		this.isLoading = true;
 		this.notify();
 
+		// 뺀 뒤 앱이 갑자기 꺼져 남은 원본을 치웁니다.
+		await storageService
+			.removeUnlistedMediaFiles({ projectId })
+			.catch((error) => {
+				console.error("Failed to remove unlisted media files:", error);
+			});
+
 		try {
 			const mediaAssets = await storageService.loadAllMediaAssets({
 				projectId,
@@ -96,6 +109,9 @@ export class MediaManager {
 			this.notify();
 		} catch (error) {
 			console.error("Failed to load media assets:", error);
+			toast.error("불러온 파일을 읽지 못했습니다", {
+				description: "영상을 닫았다가 다시 열어 주세요",
+			});
 		} finally {
 			this.isLoading = false;
 			this.notify();

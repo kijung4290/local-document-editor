@@ -6,7 +6,6 @@ import { PanelView } from "@/components/editor/panels/assets/views/base-panel";
 import { MediaDragOverlay } from "@/components/editor/panels/assets/drag-overlay";
 import { DraggableItem } from "@/components/editor/panels/assets/draggable-item";
 import { Button } from "@/components/ui/button";
-import { toast } from "sonner";
 import {
 	ContextMenu,
 	ContextMenuContent,
@@ -62,7 +61,7 @@ import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 export function MediaView() {
 	const editor = useEditor();
 	const mediaFiles = useEditor((e) => e.media.getAssets());
-	const activeProject = useEditor((e) => e.project.getActive());
+	const projectId = useEditor((e) => e.project.getActive().metadata.id);
 
 	const {
 		mediaViewMode,
@@ -79,10 +78,6 @@ export function MediaView() {
 
 	const processFiles = async ({ files }: { files: File[] }) => {
 		if (!files || files.length === 0) return;
-		if (!activeProject) {
-			toast.error("열린 영상이 없습니다");
-			return;
-		}
 
 		setIsProcessing(true);
 		setProgress(0);
@@ -95,16 +90,12 @@ export function MediaView() {
 						onProgress: (progress: { progress: number }) =>
 							setProgress(progress.progress),
 					});
+					const assetNames: string[] = [];
 					for (const asset of processedAssets) {
-						await editor.media.addMediaAsset({
-							projectId: activeProject.metadata.id,
-							asset,
-						});
+						const added = await editor.media.addMediaAsset({ projectId, asset });
+						if (added) assetNames.push(added.name);
 					}
-					return {
-						uploadedCount: processedAssets.length,
-						assetNames: processedAssets.map((asset) => asset.name),
-					};
+					return { uploadedCount: assetNames.length, assetNames };
 				},
 			});
 		} catch (error) {
@@ -143,7 +134,7 @@ export function MediaView() {
 		event.stopPropagation();
 
 		invokeAction("remove-media-assets", {
-			projectId: activeProject.metadata.id,
+			projectId,
 			assetIds: ids,
 		});
 	};
@@ -335,7 +326,6 @@ function MediaItemWithContextMenu({
 		<ContextMenu>
 			<ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
 			<ContextMenuContent>
-				<ContextMenuItem>클립 내보내기</ContextMenuItem>
 				<ContextMenuItem
 					variant="destructive"
 					onClick={(event: React.MouseEvent<HTMLDivElement>) =>

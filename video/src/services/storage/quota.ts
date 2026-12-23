@@ -118,7 +118,7 @@ export class StorageQuotaExceededError extends Error {
 
 	constructor({ requiredBytes }: { requiredBytes: number }) {
 		super(
-			`Not enough browser storage to save a ${formatStorageBytes({ bytes: requiredBytes })} file.`,
+			`${formatStorageBytes({ bytes: requiredBytes })} 파일을 저장할 공간이 없습니다. 디스크를 비우고 다시 불러와 주세요.`,
 		);
 
 		this.name = "StorageQuotaExceededError";

@@ -9,6 +9,7 @@ import { BatchCommand } from "@/commands";
 import { DEFAULT_NEW_ELEMENT_DURATION } from "@/timeline/creation";
 import { mediaTimeFromSeconds } from "@/wasm";
 import { isTypableDOMElement } from "@/utils/browser";
+import { useKeybindingsStore } from "@/actions/keybindings-store";
 import type { MediaType } from "@/media/types";
 
 const MEDIA_MIME_PREFIXES: MediaType[] = ["image", "video", "audio"];
@@ -38,6 +39,15 @@ function extractMediaFilesFromClipboard({
 export function usePasteMedia() {
 	const editor = useEditor();
 
+	// 앞서 바깥에서 복사한 그림이 남아 있으면 방금 복사한 클립 대신 그 그림이 붙으므로 밀어냅니다.
+	useEffect(
+		() =>
+			editor.clipboard.subscribe(() => {
+				navigator.clipboard?.writeText("영상 편집 클립").catch(() => {});
+			}),
+		[editor],
+	);
+
 	useEffect(() => {
 		const handlePaste = async (event: ClipboardEvent) => {
 			const activeElement = document.activeElement as HTMLElement;
@@ -45,6 +55,7 @@ export function usePasteMedia() {
 			if (activeElement && isTypableDOMElement({ element: activeElement })) {
 				return;
 			}
+			if (useKeybindingsStore.getState().overlayDepth > 0) return;
 
 			const files = extractMediaFilesFromClipboard({
 				clipboardData: event.clipboardData,
@@ -65,6 +76,12 @@ export function usePasteMedia() {
 					filesCount: files.length,
 					promise: async () => {
 						const processedAssets = await processMediaAssets({ files });
+						if (
+							editor.project.getActiveOrNull()?.metadata.id !==
+							activeProject.metadata.id
+						) {
+							return { uploadedCount: 0 };
+						}
 						const startTime = editor.playback.getCurrentTime();
 
 						for (const asset of processedAssets) {

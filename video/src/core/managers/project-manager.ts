@@ -8,6 +8,7 @@ import type {
 	TTimelineViewState,
 } from "@/project/types";
 import type { ExportOptions, ExportResult, ExportState } from "@/export";
+import { renderThumbnailDataUrl } from "@/media/thumbnail";
 import { storageService } from "@/services/storage/service";
 import { toast } from "sonner";
 import { generateUUID } from "@/utils/id";
@@ -20,8 +21,6 @@ import { buildScene } from "@/services/renderer/scene-builder";
 import { CanvasRenderer } from "@/services/renderer/canvas-renderer";
 import {
 	CURRENT_PROJECT_VERSION,
-	migrations,
-	runStorageMigrations,
 	type MigrationProgress,
 } from "@/services/storage/migrations";
 import { DEFAULTS } from "@/timeline/defaults";
@@ -29,6 +28,8 @@ import { getElementFontFamilies } from "@/timeline/element-utils";
 import { getRaisedProjectFpsForImportedMedia } from "@/fps/utils";
 import type { MediaAsset } from "@/media/types";
 import { ensureFonts } from "@/text/fonts";
+
+const THUMBNAIL_SIZE = 480;
 
 export interface MigrationState {
 	isMigrating: boolean;
@@ -43,7 +44,6 @@ export class ProjectManager {
 	private isLoading = true;
 	private isInitialized = false;
 	private invalidProjectIds = new Set<string>();
-	private storageMigrationPromise: Promise<void> | null = null;
 	private listeners = new Set<() => void>();
 	private migrationState: MigrationState = {
 		isMigrating: false,
@@ -60,23 +60,27 @@ export class ProjectManager {
 
 	constructor(private editor: EditorCore) {}
 
-	private async ensureStorageMigrations(): Promise<void> {
-		if (this.storageMigrationPromise) {
-			await this.storageMigrationPromise;
-			return;
-		}
+	private ensureStorageMigrations(): Promise<void> {
+		return storageService.ensureMigrations({
+			onProgress: (progress: MigrationProgress) => {
+				this.migrationState = progress;
+				this.notify();
+			},
+		});
+	}
 
-		this.storageMigrationPromise = (async () => {
-			await runStorageMigrations({
-				migrations,
-				onProgress: (progress: MigrationProgress) => {
-					this.migrationState = progress;
-					this.notify();
-				},
-			});
-		})();
+	/** 연 영상을 메모리에서 비웁니다. 영상만 남고 장면이 비면 빈 영상으로 저장될 수 있어 늘 함께 비웁니다. */
+	private unloadProject(): void {
+		// 기록을 남겨 두면 다른 영상에서 실행 취소를 눌렀을 때 그 영상이 앞 영상 내용으로 덮입니다.
+		this.editor.command.clear();
+		this.editor.selection.clearSelection();
+		this.editor.timeline.discardPreview();
 
-		await this.storageMigrationPromise;
+		this.active = null;
+		this.notify();
+
+		this.editor.media.clearAllAssets();
+		this.editor.scenes.clearScenes();
 	}
 
 	async createNewProject({ name }: { name: string }): Promise<string> {
@@ -105,10 +109,11 @@ export class ProjectManager {
 			version: CURRENT_PROJECT_VERSION,
 		};
 
+		if (this.active) await this.editor.save.flush();
+		this.unloadProject();
 		this.active = newProject;
 		this.notify();
 
-		this.editor.media.clearAllAssets();
 		this.editor.scenes.initializeScenes({
 			scenes: newProject.scenes,
 			currentSceneId: newProject.currentSceneId,
@@ -131,12 +136,13 @@ export class ProjectManager {
 			this.notify();
 		}
 
+		if (this.active) await this.editor.save.flush();
 		this.editor.save.pause();
-		await this.ensureStorageMigrations();
-		this.editor.media.clearAllAssets();
-		this.editor.scenes.clearScenes();
 
 		try {
+			await this.ensureStorageMigrations();
+			this.unloadProject();
+
 			const result = await storageService.loadProject({ id });
 			if (!result) {
 				throw new Error(`Project with id ${id} not found`);
@@ -163,7 +169,11 @@ export class ProjectManager {
 				),
 			]);
 
-			if (!project.metadata.thumbnail) {
+			// 예전에는 원래 크기 PNG를 넣어 저장할 때마다 몇 MB씩 썼으므로 작은 그림으로 바꿉니다.
+			if (
+				!project.metadata.thumbnail ||
+				project.metadata.thumbnail.startsWith("data:image/png")
+			) {
 				try {
 					const didUpdateThumbnail = await this.updateThumbnailFromTimeline();
 					if (didUpdateThumbnail) {
@@ -186,24 +196,23 @@ export class ProjectManager {
 	async saveCurrentProject(): Promise<void> {
 		if (!this.active) return;
 
-		try {
-			const scenes = this.editor.scenes.getScenes();
-			const updatedProject = {
-				...this.active,
-				scenes,
-				metadata: {
-					...this.active.metadata,
-					duration: getProjectDurationFromScenes({ scenes }),
-					updatedAt: new Date(),
-				},
-			};
+		const scenes = this.editor.scenes.getScenes();
+		const project: TProject = {
+			...this.active,
+			scenes,
+			metadata: {
+				...this.active.metadata,
+				duration: getProjectDurationFromScenes({ scenes }),
+				updatedAt: new Date(),
+			},
+		};
+		// 저장이 끝난 뒤에 넣으면 그사이 바꾼 이름과 설정이 사라집니다.
+		this.active = project;
 
-			await storageService.saveProject({ project: updatedProject });
-			this.active = updatedProject;
-			this.updateMetadata(updatedProject);
-		} catch (error) {
-			console.error("Failed to save project:", error);
-		}
+		await storageService.saveProject({ project });
+		this.updateMetadata(
+			this.active?.metadata.id === project.metadata.id ? this.active : project,
+		);
 	}
 
 	async export({ options }: { options: ExportOptions }): Promise<ExportResult> {
@@ -257,6 +266,9 @@ export class ProjectManager {
 				this.notify();
 			} catch (error) {
 				console.error("Failed to load projects:", error);
+				toast.error("영상 목록을 읽지 못했습니다", {
+					description: "앱을 닫았다가 다시 열어 주세요. 저장한 영상은 그대로 있습니다.",
+				});
 			} finally {
 				this.isLoading = false;
 				this.isInitialized = true;
@@ -264,6 +276,9 @@ export class ProjectManager {
 			}
 		} catch (error) {
 			console.error("Failed to run migrations:", error);
+			toast.error("영상 목록을 읽지 못했습니다", {
+				description: "앱을 닫았다가 다시 열어 주세요. 저장한 영상은 그대로 있습니다.",
+			});
 			this.isLoading = false;
 			this.isInitialized = true;
 			this.notify();
@@ -274,42 +289,41 @@ export class ProjectManager {
 		const uniqueIds = Array.from(new Set(ids));
 		if (uniqueIds.length === 0) return;
 
+		if (this.active && uniqueIds.includes(this.active.metadata.id)) {
+			this.unloadProject();
+			// 저장하는 중이었다면 끝난 뒤에 지워야 지운 영상이 되살아나지 않습니다.
+			await this.editor.save.flush();
+		}
+
 		try {
 			await Promise.all(
-				uniqueIds.map((id) =>
-					Promise.all([
-						storageService.deleteProjectMedia({ projectId: id }),
-						storageService.deleteProject({ id }),
-					]),
-				),
+				uniqueIds.map(async (id) => {
+					// 파일부터 지워야, 도중에 실패해도 목록에 남아 다시 지울 수 있습니다.
+					await storageService.deleteProjectMedia({ projectId: id });
+					await storageService.deleteProject({ id });
+					this.savedProjects = this.savedProjects.filter(
+						(project) => project.id !== id,
+					);
+				}),
 			);
-
-			const idSet = new Set(uniqueIds);
-			this.savedProjects = this.savedProjects.filter(
-				(project) => !idSet.has(project.id),
-			);
-
-			const shouldClearActive =
-				this.active && idSet.has(this.active.metadata.id);
-
-			if (shouldClearActive) {
-				this.active = null;
-				this.editor.media.clearAllAssets();
-				this.editor.scenes.clearScenes();
-			}
-
-			this.notify();
 		} catch (error) {
 			console.error("Failed to delete projects:", error);
+			toast.error("영상을 지우지 못했습니다", {
+				description: "앱을 닫았다가 다시 열어 지워 주세요",
+			});
 		}
+		this.notify();
 	}
 
 	closeProject(): void {
-		this.active = null;
-		this.notify();
+		const projectId = this.active?.metadata.id;
+		this.unloadProject();
 
-		this.editor.media.clearAllAssets();
-		this.editor.scenes.clearScenes();
+		if (!projectId) return;
+		// 뺀 파일은 실행 취소로 돌아올 수 있어 남겨 두었습니다. 이제는 돌아올 수 없으므로 지웁니다.
+		storageService.removeUnlistedMediaFiles({ projectId }).catch((error) => {
+			console.error("Failed to remove unlisted media files:", error);
+		});
 	}
 
 	async renameProject({
@@ -319,6 +333,17 @@ export class ProjectManager {
 		id: string;
 		name: string;
 	}): Promise<void> {
+		if (this.active?.metadata.id === id) {
+			// 저장된 내용은 아직 저장하지 않은 편집보다 옛것이라, 연 영상은 이름만 바꿉니다.
+			this.active = {
+				...this.active,
+				metadata: { ...this.active.metadata, name, updatedAt: new Date() },
+			};
+			this.updateMetadata(this.active);
+			this.editor.save.markDirty();
+			return;
+		}
+
 		try {
 			const result = await storageService.loadProject({ id });
 			if (!result) {
@@ -338,12 +363,6 @@ export class ProjectManager {
 			};
 
 			await storageService.saveProject({ project: updatedProject });
-
-			if (this.active?.metadata.id === id) {
-				this.active = updatedProject;
-				this.notify();
-			}
-
 			this.updateMetadata(updatedProject);
 		} catch (error) {
 			console.error("Failed to rename project:", error);
@@ -443,26 +462,31 @@ export class ProjectManager {
 			});
 
 			await Promise.all(
-				duplicationPlans.map(({ newProject }) =>
-					storageService.saveProject({ project: newProject }),
-				),
-			);
+				duplicationPlans.map(
+					async ({ sourceProjectId, newProjectId, newProject }) => {
+						const sourceMediaAssets = await storageService.loadAllMediaAssets({
+							projectId: sourceProjectId,
+						});
 
-			await Promise.all(
-				duplicationPlans.map(async ({ sourceProjectId, newProjectId }) => {
-					const sourceMediaAssets = await storageService.loadAllMediaAssets({
-						projectId: sourceProjectId,
-					});
-
-					await Promise.all(
-						sourceMediaAssets.map((mediaAsset) =>
-							storageService.saveMediaAsset({
+						try {
+							await Promise.all(
+								sourceMediaAssets.map((mediaAsset) =>
+									storageService.saveMediaAsset({
+										projectId: newProjectId,
+										mediaAsset,
+									}),
+								),
+							);
+							// 파일을 다 옮긴 뒤에 목록에 올려야, 공간이 모자랄 때 파일 빠진 복제본이 남지 않습니다.
+							await storageService.saveProject({ project: newProject });
+						} catch (error) {
+							await storageService.deleteProjectMedia({
 								projectId: newProjectId,
-								mediaAsset,
-							}),
-						),
-					);
-				}),
+							});
+							throw error;
+						}
+					},
+				),
 			);
 
 			for (const { newProject } of duplicationPlans) {
@@ -528,17 +552,16 @@ export class ProjectManager {
 		this.editor.save.markDirty();
 	}
 
-	async prepareExit(): Promise<void> {
-		if (!this.active) return;
+	/** 닫기 전에 저장합니다. 저장하지 못했으면 false를 돌려줍니다. */
+	async prepareExit(): Promise<boolean> {
+		if (!this.active) return true;
 
 		try {
-			const didUpdateThumbnail = await this.updateThumbnailFromTimeline();
-			if (didUpdateThumbnail) {
-				await this.editor.save.flush();
-			}
+			await this.updateThumbnailFromTimeline();
 		} catch (error) {
 			console.error("Failed to generate project thumbnail on exit:", error);
 		}
+		return this.editor.save.flush();
 	}
 
 	getFilteredAndSortedProjects({
@@ -676,9 +699,15 @@ export class ProjectManager {
 			targetCanvas: tempCanvas,
 		});
 
-		const thumbnailDataUrl = tempCanvas.toDataURL("image/png");
+		const thumbnail = renderThumbnailDataUrl({
+			...canvasSize,
+			maxSize: THUMBNAIL_SIZE,
+			draw: ({ context, width, height }) => {
+				context.drawImage(tempCanvas, 0, 0, width, height);
+			},
+		});
 
-		await this.updateThumbnail({ thumbnail: thumbnailDataUrl });
+		await this.updateThumbnail({ thumbnail });
 		return true;
 	}
 

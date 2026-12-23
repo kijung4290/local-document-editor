@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { PanelView } from "@/components/editor/panels/assets/views/base-panel";
 import { useEditor } from "@/editor/use-editor";
 import { insertCaptionChunksAsTextTrack } from "@/subtitles/insert";
-import { parseSubtitleFile } from "@/subtitles/parse";
+import { decodeSubtitleFile, parseSubtitleFile } from "@/subtitles/parse";
 import { ensureFonts } from "@/text/fonts";
 
 export function Captions() {
@@ -15,7 +15,8 @@ export function Captions() {
 
 	const importFile = async (file: File) => {
 		try {
-			const result = parseSubtitleFile({ fileName: file.name, input: await file.text() });
+			const input = decodeSubtitleFile({ bytes: new Uint8Array(await file.arrayBuffer()) });
+			const result = parseSubtitleFile({ fileName: file.name, input });
 			// 줄을 나눌 때 글자 너비를 재므로 글꼴부터 읽습니다.
 			await ensureFonts([...new Set(result.captions.map((caption) => caption.style?.fontFamily ?? "Pretendard"))]);
 			if (!result.captions.length || insertCaptionChunksAsTextTrack({ editor, captions: result.captions }) === null) {

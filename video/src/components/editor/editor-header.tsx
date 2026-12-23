@@ -42,19 +42,25 @@ function ProjectDropdown() {
 	const editor = useEditor();
 	const activeProject = useEditor((e) => e.project.getActive());
 
+	const leave = () => {
+		editor.project.closeProject();
+		router.push("/projects");
+	};
+
 	const handleExit = async () => {
 		if (isExiting) return;
 		setIsExiting(true);
 
-		try {
-			await editor.project.prepareExit();
-			editor.project.closeProject();
-		} catch (error) {
-			console.error("Failed to prepare project exit:", error);
-		} finally {
-			editor.project.closeProject();
-			router.push("/projects");
+		if (await editor.project.prepareExit()) {
+			leave();
+			return;
 		}
+		setIsExiting(false);
+		toast.error("저장하지 못해 나가지 않았습니다", {
+			id: "exit-unsaved",
+			description: "지금 나가면 마지막으로 고친 내용이 사라집니다.",
+			action: { label: "그냥 나가기", onClick: leave },
+		});
 	};
 
 	const handleSaveProjectName = async (newName: string) => {

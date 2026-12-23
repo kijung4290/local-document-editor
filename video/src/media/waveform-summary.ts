@@ -85,6 +85,46 @@ export function buildSourceWaveformSummary({
 	};
 }
 
+/** 소리를 덩어리째 받아 buildSourceWaveformSummary와 같은 요약을 만듭니다. */
+export function createWaveformSummaryBuilder({
+	sourceKey,
+}: {
+	sourceKey: string;
+}) {
+	const bucketSize = DEFAULT_SOURCE_WAVEFORM_BUCKET_SIZE;
+	const amplitudes: number[] = [];
+	let sampleRate = 0;
+	let position = 0;
+
+	return {
+		add({ buffer, timestamp }: { buffer: AudioBuffer; timestamp: number }) {
+			if (sampleRate === 0) {
+				sampleRate = buffer.sampleRate;
+				position = Math.max(0, Math.round(timestamp * sampleRate));
+				for (let i = 0; i < position / bucketSize; i++) amplitudes.push(0);
+			}
+			for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+				const data = buffer.getChannelData(channel);
+				for (let i = 0; i < data.length; i++) {
+					const bucket = Math.floor((position + i) / bucketSize);
+					const amplitude = Math.abs(data[i]);
+					if (!(amplitudes[bucket] >= amplitude)) amplitudes[bucket] = amplitude;
+				}
+			}
+			position += buffer.length;
+		},
+		finish(): SourceWaveformSummary {
+			return {
+				sourceKey,
+				sampleRate,
+				totalSamples: position,
+				bucketSize,
+				amplitudes: Float32Array.from(amplitudes),
+			};
+		},
+	};
+}
+
 export function buildWaveformSampleBuckets({
 	clipLeftPx,
 	clipRightPx,

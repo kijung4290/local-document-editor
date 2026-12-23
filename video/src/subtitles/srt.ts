@@ -2,7 +2,9 @@ import type { ParseSubtitleResult, SubtitleCue } from "./types";
 
 const TIMESTAMP_SEPARATOR = /\s*-->\s*/;
 const TIMESTAMP_PATTERN =
-	/^(\d{2}:\d{2}:\d{2}[,.]\d{1,3})\s*-->\s*(\d{2}:\d{2}:\d{2}[,.]\d{1,3})/;
+	/^(\d{1,2}:\d{1,2}:\d{1,2}[,.]\d{1,3})\s*-->\s*(\d{1,2}:\d{1,2}:\d{1,2}[,.]\d{1,3})/;
+// 다른 꺾쇠나 중괄호는 자막 글자일 수 있으므로 서식 태그만 지웁니다.
+const STYLE_TAGS = /<\/?(?:i|b|u|s|font)(?:\s[^<>]*)?>|\{\\[^}]*\}/gi;
 
 export function parseSrt({ input }: { input: string }): ParseSubtitleResult {
 	const normalized = input.replace(/\r\n?/g, "\n").trim();
@@ -14,7 +16,7 @@ export function parseSrt({ input }: { input: string }): ParseSubtitleResult {
 		};
 	}
 
-	const blocks = normalized.split(/\n{2,}/);
+	const blocks = normalized.split(/\n\s*\n/);
 	const cues: SubtitleCue[] = [];
 	let skippedCueCount = 0;
 
@@ -30,27 +32,21 @@ export function parseSrt({ input }: { input: string }): ParseSubtitleResult {
 		}
 
 		const timestampIndex = TIMESTAMP_SEPARATOR.test(lines[0]) ? 0 : 1;
-		const timestampLine = lines[timestampIndex];
-		if (!timestampLine || !TIMESTAMP_PATTERN.test(timestampLine)) {
+		const timestamps = lines[timestampIndex]?.match(TIMESTAMP_PATTERN);
+		if (!timestamps) {
 			skippedCueCount += 1;
 			continue;
 		}
 
 		const textLines = lines.slice(timestampIndex + 1);
-		const text = textLines.join("\n").trim();
+		const text = textLines.join("\n").replace(STYLE_TAGS, "").trim();
 		if (!text) {
 			skippedCueCount += 1;
 			continue;
 		}
 
-		const [rawStart, rawEnd] = timestampLine.split(TIMESTAMP_SEPARATOR);
-		if (!rawStart || !rawEnd) {
-			skippedCueCount += 1;
-			continue;
-		}
-
-		const startTime = parseSrtTimestamp({ input: rawStart });
-		const endTime = parseSrtTimestamp({ input: rawEnd });
+		const startTime = parseSrtTimestamp({ input: timestamps[1] });
+		const endTime = parseSrtTimestamp({ input: timestamps[2] });
 		const duration = endTime - startTime;
 
 		if (
@@ -78,7 +74,7 @@ export function parseSrt({ input }: { input: string }): ParseSubtitleResult {
 
 function parseSrtTimestamp({ input }: { input: string }): number {
 	const normalized = input.trim().replace(",", ".");
-	const match = normalized.match(/^(\d{2}):(\d{2}):(\d{2})\.(\d{1,3})$/);
+	const match = normalized.match(/^(\d+):(\d+):(\d+)\.(\d{1,3})$/);
 	if (!match) {
 		return Number.NaN;
 	}

@@ -1,5 +1,8 @@
 import type { StorageAdapter } from "./types";
 
+// 저장할 때마다 새로 열면 닫히지 않은 연결이 쌓이므로, 데이터베이스마다 하나를 함께 씁니다.
+const connections = new Map<string, Promise<IDBDatabase>>();
+
 export class IndexedDBAdapter<T> implements StorageAdapter<T> {
 	private dbName: string;
 	private storeName: string;
@@ -19,12 +22,28 @@ export class IndexedDBAdapter<T> implements StorageAdapter<T> {
 		this.version = version;
 	}
 
-	private async getDB(): Promise<IDBDatabase> {
-		return new Promise((resolve, reject) => {
+	private getDB(): Promise<IDBDatabase> {
+		const existing = connections.get(this.dbName);
+		if (existing) return existing;
+
+		const forget = () => connections.delete(this.dbName);
+		const opening = new Promise<IDBDatabase>((resolve, reject) => {
 			const request = indexedDB.open(this.dbName, this.version);
 
-			request.onerror = () => reject(request.error);
-			request.onsuccess = () => resolve(request.result);
+			request.onerror = () => {
+				forget();
+				reject(request.error);
+			};
+			request.onsuccess = () => {
+				const db = request.result;
+				db.onclose = forget;
+				// 데이터베이스를 지우려면 열린 연결이 비켜 줘야 합니다.
+				db.onversionchange = () => {
+					forget();
+					db.close();
+				};
+				resolve(db);
+			};
 
 			request.onupgradeneeded = (event) => {
 				const db = (event.target as IDBOpenDBRequest).result;
@@ -33,84 +52,57 @@ export class IndexedDBAdapter<T> implements StorageAdapter<T> {
 				}
 			};
 		});
+		connections.set(this.dbName, opening);
+		return opening;
+	}
+
+	private async read<R>(
+		run: (store: IDBObjectStore) => IDBRequest<R>,
+	): Promise<R> {
+		const db = await this.getDB();
+		return new Promise((resolve, reject) => {
+			const request = run(
+				db.transaction(this.storeName, "readonly").objectStore(this.storeName),
+			);
+			request.onerror = () => reject(request.error);
+			request.onsuccess = () => resolve(request.result);
+		});
+	}
+
+	private async write(run: (store: IDBObjectStore) => void): Promise<void> {
+		const db = await this.getDB();
+		return new Promise((resolve, reject) => {
+			const transaction = db.transaction(this.storeName, "readwrite");
+			// 디스크가 모자라면 요청은 성공하고 마지막 커밋에서 취소됩니다. 커밋까지 끝나야 저장된 것입니다.
+			transaction.oncomplete = () => resolve();
+			transaction.onabort = () =>
+				reject(transaction.error ?? new Error("저장이 취소되었습니다"));
+			run(transaction.objectStore(this.storeName));
+		});
 	}
 
 	async get(key: string): Promise<T | null> {
-		const db = await this.getDB();
-		const transaction = db.transaction([this.storeName], "readonly");
-		const store = transaction.objectStore(this.storeName);
-
-		return new Promise((resolve, reject) => {
-			const request = store.get(key);
-			request.onerror = () => reject(request.error);
-			request.onsuccess = () => resolve(request.result || null);
-		});
+		return (await this.read<T | undefined>((store) => store.get(key))) ?? null;
 	}
 
-	async set({
-		key,
-		value,
-	}: {
-		key: string;
-		value: T;
-	}): Promise<void> {
-		const db = await this.getDB();
-		const transaction = db.transaction([this.storeName], "readwrite");
-		const store = transaction.objectStore(this.storeName);
-
-		return new Promise((resolve, reject) => {
-			const request = store.put({ id: key, ...value });
-			request.onerror = () => reject(request.error);
-			request.onsuccess = () => resolve();
-		});
+	set({ key, value }: { key: string; value: T }): Promise<void> {
+		return this.write((store) => store.put({ id: key, ...value }));
 	}
 
-	async remove(key: string): Promise<void> {
-		const db = await this.getDB();
-		const transaction = db.transaction([this.storeName], "readwrite");
-		const store = transaction.objectStore(this.storeName);
-
-		return new Promise((resolve, reject) => {
-			const request = store.delete(key);
-			request.onerror = () => reject(request.error);
-			request.onsuccess = () => resolve();
-		});
+	remove(key: string): Promise<void> {
+		return this.write((store) => store.delete(key));
 	}
 
-	async list(): Promise<string[]> {
-		const db = await this.getDB();
-		const transaction = db.transaction([this.storeName], "readonly");
-		const store = transaction.objectStore(this.storeName);
-
-		return new Promise((resolve, reject) => {
-			const request = store.getAllKeys();
-			request.onerror = () => reject(request.error);
-			request.onsuccess = () => resolve(request.result as string[]);
-		});
+	list(): Promise<string[]> {
+		return this.read((store) => store.getAllKeys()) as Promise<string[]>;
 	}
 
-	async getAll(): Promise<T[]> {
-		const db = await this.getDB();
-		const transaction = db.transaction([this.storeName], "readonly");
-		const store = transaction.objectStore(this.storeName);
-
-		return new Promise((resolve, reject) => {
-			const request = store.getAll();
-			request.onerror = () => reject(request.error);
-			request.onsuccess = () => resolve(request.result || []);
-		});
+	getAll(): Promise<T[]> {
+		return this.read((store) => store.getAll());
 	}
 
-	async clear(): Promise<void> {
-		const db = await this.getDB();
-		const transaction = db.transaction([this.storeName], "readwrite");
-		const store = transaction.objectStore(this.storeName);
-
-		return new Promise((resolve, reject) => {
-			const request = store.clear();
-			request.onerror = () => reject(request.error);
-			request.onsuccess = () => resolve();
-		});
+	clear(): Promise<void> {
+		return this.write((store) => store.clear());
 	}
 }
 

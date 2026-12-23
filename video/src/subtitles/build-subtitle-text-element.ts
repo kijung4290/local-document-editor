@@ -3,9 +3,11 @@ import {
 	getTextVisualRect,
 	measureTextBlock,
 	setCanvasLetterSpacing,
+	type TextCanvasContext,
 } from "@/text/layout";
+import { getTextMeasurementContext } from "@/text/measure-element";
 import { DEFAULTS } from "@/timeline/defaults";
-import { mediaTimeFromSeconds } from "@/wasm";
+import { mediaTimeFromSeconds, subMediaTime } from "@/wasm";
 import type { CreateTextElement } from "@/timeline";
 import type { TextBackground } from "@/text/background";
 import type {
@@ -19,27 +21,49 @@ import type { SubtitleCue, SubtitleStyleOverrides } from "./types";
 const SUBTITLE_MAX_WIDTH_RATIO = 0.8;
 const SUBTITLE_BOTTOM_MARGIN_RATIO = 0.05;
 const SUBTITLE_FONT_SIZE = 5;
-const MEASUREMENT_CANVAS_SIZE = 4096;
 
 function quoteFontFamily({ fontFamily }: { fontFamily: string }): string {
 	return `"${fontFamily.replace(/"/g, '\\"')}"`;
-}
-
-function createMeasurementContext(): CanvasRenderingContext2D | null {
-	const canvas = document.createElement("canvas");
-	canvas.width = MEASUREMENT_CANVAS_SIZE;
-	canvas.height = MEASUREMENT_CANVAS_SIZE;
-	return canvas.getContext("2d");
 }
 
 function measureLineWidth({
 	ctx,
 	text,
 }: {
-	ctx: CanvasRenderingContext2D;
+	ctx: TextCanvasContext;
 	text: string;
 }): number {
 	return ctx.measureText(text).width;
+}
+
+const graphemes = new Intl.Segmenter("ko", { granularity: "grapheme" });
+
+/** 띄어쓰기 없이 한 줄보다 긴 말은 글자 사이에서 나눕니다. */
+function splitLongWord({
+	ctx,
+	word,
+	maxWidth,
+}: {
+	ctx: TextCanvasContext;
+	word: string;
+	maxWidth: number;
+}): string[] {
+	if (measureLineWidth({ ctx, text: word }) <= maxWidth) return [word];
+
+	const parts: string[] = [];
+	let current = "";
+	for (const { segment } of graphemes.segment(word)) {
+		if (
+			current &&
+			measureLineWidth({ ctx, text: current + segment }) > maxWidth
+		) {
+			parts.push(current);
+			current = "";
+		}
+		current += segment;
+	}
+	parts.push(current);
+	return parts;
 }
 
 function wrapSubtitleText({
@@ -47,7 +71,7 @@ function wrapSubtitleText({
 	text,
 	maxWidth,
 }: {
-	ctx: CanvasRenderingContext2D;
+	ctx: TextCanvasContext;
 	text: string;
 	maxWidth: number;
 }): string {
@@ -62,19 +86,20 @@ function wrapSubtitleText({
 			continue;
 		}
 
-		const words = trimmedParagraph.split(/\s+/);
-		let currentLine = words[0] ?? "";
 		const lines: string[] = [];
+		let currentLine = "";
 
-		for (let i = 1; i < words.length; i++) {
-			const nextLine = `${currentLine} ${words[i]}`;
+		for (const word of trimmedParagraph.split(/\s+/)) {
+			const nextLine = currentLine ? `${currentLine} ${word}` : word;
 			if (measureLineWidth({ ctx, text: nextLine }) <= maxWidth) {
 				currentLine = nextLine;
 				continue;
 			}
 
-			lines.push(currentLine);
-			currentLine = words[i];
+			if (currentLine) lines.push(currentLine);
+			const parts = splitLongWord({ ctx, word, maxWidth });
+			currentLine = parts.pop() ?? "";
+			lines.push(...parts);
 		}
 
 		lines.push(currentLine);
@@ -93,7 +118,7 @@ function measureWrappedTextBlock({
 	fontSize,
 	lineHeight,
 }: {
-	ctx: CanvasRenderingContext2D;
+	ctx: TextCanvasContext;
 	content: string;
 	canvasHeight: number;
 	textAlign: TextAlign;
@@ -261,7 +286,7 @@ export function buildSubtitleTextElement({
 	caption: SubtitleCue;
 	canvasSize: { width: number; height: number };
 }): CreateTextElement {
-	const ctx = createMeasurementContext();
+	const ctx = getTextMeasurementContext();
 	const style = resolveSubtitleStyle({
 		style: caption.style,
 	});
@@ -278,45 +303,45 @@ export function buildSubtitleTextElement({
 		placement: style.placement,
 	});
 
-	let content = caption.text;
-	let positionX = 0;
-	let positionY = 0;
+	ctx.font = fontString;
+	setCanvasLetterSpacing({ ctx, letterSpacingPx: style.letterSpacing });
+	const content = wrapSubtitleText({
+		ctx,
+		text: caption.text,
+		maxWidth,
+	});
+	const { visualRect } = measureWrappedTextBlock({
+		ctx,
+		content,
+		canvasHeight: canvasSize.height,
+		textAlign: style.textAlign,
+		background: style.background,
+		fontSize: style.fontSize,
+		lineHeight: style.lineHeight,
+	});
+	const positionX = resolvePositionX({
+		canvasWidth: canvasSize.width,
+		textAlign: style.textAlign,
+		placement: style.placement,
+		visualRect,
+	});
+	const positionY = resolvePositionY({
+		canvasHeight: canvasSize.height,
+		placement: style.placement,
+		visualRect,
+	});
 
-	if (ctx) {
-		ctx.font = fontString;
-		setCanvasLetterSpacing({ ctx, letterSpacingPx: style.letterSpacing });
-		content = wrapSubtitleText({
-			ctx,
-			text: caption.text,
-			maxWidth,
-		});
-		const measurement = measureWrappedTextBlock({
-			ctx,
-			content,
-			canvasHeight: canvasSize.height,
-			textAlign: style.textAlign,
-			background: style.background,
-			fontSize: style.fontSize,
-			lineHeight: style.lineHeight,
-		});
-		positionX = resolvePositionX({
-			canvasWidth: canvasSize.width,
-			textAlign: style.textAlign,
-			placement: style.placement,
-			visualRect: measurement.visualRect,
-		});
-		positionY = resolvePositionY({
-			canvasHeight: canvasSize.height,
-			placement: style.placement,
-			visualRect: measurement.visualRect,
-		});
-	}
+	// 길이를 따로 반올림하면 다음 자막과 1틱 겹칠 수 있어 끝 시각에서 뺍니다.
+	const startTime = mediaTimeFromSeconds({ seconds: caption.startTime });
+	const endTime = mediaTimeFromSeconds({
+		seconds: caption.startTime + caption.duration,
+	});
 
 	return {
 		...DEFAULTS.text.element,
 		name: `자막 ${index + 1}`,
-		duration: mediaTimeFromSeconds({ seconds: caption.duration }),
-		startTime: mediaTimeFromSeconds({ seconds: caption.startTime }),
+		duration: subMediaTime({ a: endTime, b: startTime }),
+		startTime,
 		params: {
 			...DEFAULTS.text.element.params,
 			content,

@@ -72,6 +72,18 @@ export class OPFSAdapter implements StorageAdapter<File> {
 		}
 	}
 
+	/** 폴더째 지웁니다. */
+	async destroy(): Promise<void> {
+		try {
+			const opfsRoot = await navigator.storage.getDirectory();
+			await opfsRoot.removeEntry(this.directoryName, { recursive: true });
+		} catch (error) {
+			if ((error as Error).name !== "NotFoundError") {
+				throw error;
+			}
+		}
+	}
+
 	// Helper method to check OPFS support
 	static isSupported(): boolean {
 		return "storage" in navigator && "getDirectory" in navigator.storage;

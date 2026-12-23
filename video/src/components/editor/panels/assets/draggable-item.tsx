@@ -15,6 +15,13 @@ import type { TimelineDragData } from "@/timeline/drag";
 import { cn } from "@/utils/ui";
 import type { MediaTime } from "@/wasm";
 
+// 끌 때 브라우저가 만드는 그림을 감추는 빈 그림입니다. 끌기 시작할 때는 이미 읽혀 있어야 합니다.
+const emptyImg = typeof window === "undefined" ? null : new window.Image();
+if (emptyImg) {
+	emptyImg.src =
+		"data:image/gif;base64,R0lGODlhAQABAIAAAAUEBAAAACwAAAAAAQABAAACAkQBADs=";
+}
+
 export interface DraggableItemProps {
 	name: string;
 	preview: ReactNode;
@@ -55,10 +62,6 @@ export function DraggableItem({
 		onAddToTimeline?.({ currentTime: editor.playback.getCurrentTime() });
 	};
 
-	const emptyImg = new window.Image();
-	emptyImg.src =
-		"data:image/gif;base64,R0lGODlhAQABAIAAAAUEBAAAACwAAAAAAQABAAACAkQBADs=";
-
 	useEffect(() => {
 		if (!isDragging) return;
 
@@ -74,7 +77,7 @@ export function DraggableItem({
 	}, [isDragging]);
 
 	const handleDragStart = (event: React.DragEvent) => {
-		event.dataTransfer.setDragImage(emptyImg, 0, 0);
+		if (emptyImg) event.dataTransfer.setDragImage(emptyImg, 0, 0);
 
 		editor.timeline.dragSource.begin({
 			dataTransfer: event.dataTransfer,

@@ -4,20 +4,25 @@ const THUMBNAIL_MAX_HEIGHT = 720;
 export function thumbnailSize({
 	width,
 	height,
+	maxSize = Number.POSITIVE_INFINITY,
 }: {
 	width: number;
 	height: number;
+	/** 긴 변의 길이 */
+	maxSize?: number;
 }): { width: number; height: number } {
+	const maxWidth = Math.min(THUMBNAIL_MAX_WIDTH, maxSize);
+	const maxHeight = Math.min(THUMBNAIL_MAX_HEIGHT, maxSize);
 	const aspectRatio = width / height;
 	let targetWidth = width;
 	let targetHeight = height;
 
-	if (targetWidth > THUMBNAIL_MAX_WIDTH) {
-		targetWidth = THUMBNAIL_MAX_WIDTH;
+	if (targetWidth > maxWidth) {
+		targetWidth = maxWidth;
 		targetHeight = Math.round(targetWidth / aspectRatio);
 	}
-	if (targetHeight > THUMBNAIL_MAX_HEIGHT) {
-		targetHeight = THUMBNAIL_MAX_HEIGHT;
+	if (targetHeight > maxHeight) {
+		targetHeight = maxHeight;
 		targetWidth = Math.round(targetHeight * aspectRatio);
 	}
 
@@ -27,10 +32,12 @@ export function thumbnailSize({
 export function renderThumbnailDataUrl({
 	width,
 	height,
+	maxSize,
 	draw,
 }: {
 	width: number;
 	height: number;
+	maxSize?: number;
 	draw: ({
 		context,
 		width,
@@ -41,7 +48,7 @@ export function renderThumbnailDataUrl({
 		height: number;
 	}) => void;
 }): string {
-	const size = thumbnailSize({ width, height });
+	const size = thumbnailSize({ width, height, maxSize });
 	const canvas = document.createElement("canvas");
 	canvas.width = size.width;
 	canvas.height = size.height;
