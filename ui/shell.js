@@ -9,7 +9,7 @@ const kinds = {
   csv: ['스프레드시트', 'sheet'], tsv: ['스프레드시트', 'sheet'], ods: ['스프레드시트', 'sheet'],
   pptx: ['슬라이드', 'slides'], ppt: ['슬라이드', 'slides'],
   pdf: ['PDF', 'pdf'], md: ['마크다운', 'text'], markdown: ['마크다운', 'text'], txt: ['텍스트', 'text'],
-  html: ['HTML', 'text'], htm: ['HTML', 'text'], epub: ['전자책', 'word'],
+  html: ['HTML', 'text'], htm: ['HTML', 'text'], epub: ['전자책', 'word'], genogram: ['가계도', 'genogram'],
 };
 
 // 새로 만들기 버튼: [기반 API 이름, 표시 이름, 아이콘 글자, 색 구분]
@@ -19,6 +19,7 @@ const creators = [
   ['newSheet', '스프레드시트', 'X', 'sheet'],
   ['newSlide', '프레젠테이션', 'P', 'slides'],
   ['newMarkdown', '메모(마크다운)', 'M', 'text'],
+  ['openGenogram', '가계도', '家', 'genogram'],
   ['openVideo', '영상 편집', '▶', 'video'],
 ];
 
@@ -58,7 +59,7 @@ launcher.innerHTML = `
       <span class="park-drop-glyph" aria-hidden="true"><img src="./clay-folder.svg" alt="" draggable="false"></span>
       <span class="park-drop-copy">
         <strong>파일 열기</strong>
-        <span id="park-drop-help">파일을 이곳에 끌어다 놓아도 됩니다. 한글·워드·엑셀·파워포인트·PDF·마크다운</span>
+        <span id="park-drop-help">파일을 이곳에 끌어다 놓아도 됩니다. 한글·워드·엑셀·파워포인트·PDF·마크다운·가계도</span>
       </span>
       <kbd aria-hidden="true">Ctrl+O</kbd>
     </button>
@@ -203,7 +204,7 @@ function fileRow(file) {
   row.title = file.missing ? '파일의 현재 위치를 확인할 수 없습니다.' : file.path;
   const badge = document.createElement('span');
   badge.className = `park-file-icon ${kind}`;
-  badge.textContent = ext.toUpperCase() || 'FILE';
+  badge.textContent = ext === 'genogram' ? '가계도' : ext.toUpperCase() || 'FILE';
   badge.setAttribute('aria-label', name);
   const copy = document.createElement('span');
   copy.className = 'park-file-copy';

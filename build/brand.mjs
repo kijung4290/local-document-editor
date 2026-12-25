@@ -2,6 +2,7 @@ import { appendFile, cp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { rcedit } from 'rcedit';
+import { patchGenogramRenderer } from './genogram.mjs';
 import { replaceRequired } from './patch.mjs';
 import { patchTabRenderer } from './tabs.mjs';
 import { patchVideoRenderer } from './video.mjs';
@@ -103,7 +104,7 @@ export async function addBrandUi(archiveRoot) {
   const shellScripts = [...html.matchAll(/<script type="module"[^>]*src="\.\/assets\/([^"]+\.js)"/g)];
   if (shellScripts.length !== 1) throw new Error('기반 탭 화면을 확인하지 못했습니다.');
   const shellScript = join(assets, shellScripts[0][1]);
-  await writeFile(shellScript, patchVideoRenderer(patchTabRenderer(await readFile(shellScript, 'utf8'))));
+  await writeFile(shellScript, patchGenogramRenderer(patchVideoRenderer(patchTabRenderer(await readFile(shellScript, 'utf8')))));
   const renamed = replaceRequired(html, '<title>IeumOffice</title>', `<title>${productName}</title>`);
   const branded = replaceRequired(renamed, '</head>', '  <link rel="stylesheet" href="./park-shell.css">\n    <script defer src="./park-shell.js"></script>\n  </head>');
   const preload = await readFile(join(ui, 'preload.cjs'), 'utf8');
@@ -113,7 +114,7 @@ export async function addBrandUi(archiveRoot) {
     cp(join(ui, 'shell.js'), join(renderer, 'park-shell.js')),
     cp(join(ui, 'park-icon.png'), join(renderer, 'park-icon.png')),
     cp(join(ui, 'clay-document.svg'), join(renderer, 'clay-document.svg')),
-    ...['clay-folder.svg', 'video-icon.svg', 'video-icon.png', 'video-icon@2x.png'].map((name) => cp(join(ui, name), join(renderer, name))),
+    ...['clay-folder.svg', ...['video', 'genogram'].flatMap((kind) => [`${kind}-icon.svg`, `${kind}-icon.png`, `${kind}-icon@2x.png`])].map((name) => cp(join(ui, name), join(renderer, name))),
     cp(join(ui, 'PretendardVariable.woff2'), join(renderer, 'PretendardVariable.woff2')),
     cp(join(ui, 'Pretendard-OFL.txt'), join(renderer, 'Pretendard-OFL.txt')),
     cp(join(ui, 'park-lockup.png'), join(assets, 'park-lockup.png')),

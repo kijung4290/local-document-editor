@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; connect-src 'self' data:; font-src 'self' data:">
+  <title>가계도</title>
+  <link rel="stylesheet" href="./app.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="bar" role="toolbar" aria-label="가계도 도구">
+    <div class="group">
+      <button data-do="undo" title="실행 취소 (Ctrl+Z)" aria-label="실행 취소"><svg viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-4"/></svg></button>
+      <button data-do="redo" title="다시 실행 (Ctrl+Y)" aria-label="다시 실행"><svg viewBox="0 0 24 24"><path d="m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h4"/></svg></button>
+    </div>
+    <div class="group" aria-label="추가">
+      <button data-add="male" title="남성 추가"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14"/></svg><span>남성</span></button>
+      <button data-add="female" title="여성 추가"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/></svg><span>여성</span></button>
+      <button data-add="unknown" title="성별을 모르는 사람 추가"><svg viewBox="0 0 24 24"><path d="m12 4 8 8-8 8-8-8z"/></svg><span>미상</span></button>
+      <button data-add="system" title="기관·이웃 같은 지지체계 추가"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="9" ry="6.5"/><path d="M8.5 12h7M12 9.5v5"/></svg><span>지지체계</span></button>
+      <button data-add="boundary" title="고른 사람들을 동거가구로 묶기"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="4" stroke-dasharray="3 2.5"/></svg><span>동거가구</span></button>
+      <button data-add="note" title="메모 추가"><svg viewBox="0 0 24 24"><path d="M5 7V5h14v2M12 5v14M9 19h6"/></svg><span>메모</span></button>
+    </div>
+    <div class="group">
+      <button data-do="arrange" title="세대에 맞춰 다시 늘어놓기"><svg viewBox="0 0 24 24"><path d="M12 4v5M6 14v-5h12v5M4 14h4v4H4zM16 14h4v4h-4zM10 2h4v3h-4z"/></svg><span>자동 정렬</span></button>
+      <button data-do="legend" title="그림에 범례 넣기" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M5 7h3M5 12h3M5 17h3M11 7h8M11 12h8M11 17h8"/></svg><span>범례</span></button>
+    </div>
+    <div class="group end">
+      <button data-do="import" title="가계도 웹앱에서 저장한 JSON 불러오기"><span>불러오기</span></button>
+      <button data-do="copy" title="그림으로 복사해 한글·워드에 붙여 넣기"><span>그림 복사</span></button>
+      <button data-do="png"><span>PNG</span></button>
+      <button data-do="svg"><span>SVG</span></button>
+      <button data-do="print" title="인쇄 (Ctrl+P)"><span>인쇄</span></button>
+      <button data-do="save" class="main" title="저장 (Ctrl+S)"><span>저장</span></button>
+      <button data-do="panel" aria-pressed="true" title="AI 도우미 열고 닫기"><span>AI 도우미</span></button>
+    </div>
+  </header>
+  <main>
+    <section class="stage" tabindex="0" aria-label="가계도 그림">
+      <svg id="canvas"><g id="world"></g></svg>
+      <div class="empty" hidden>
+        <strong>가족 이야기를 적으면 AI가 가계도를 그립니다</strong>
+        <span>오른쪽 AI 도우미에 가족 구성과 관계를 적거나 상담 기록을 첨부하세요. 위쪽 단추로 직접 그릴 수도 있습니다.</span>
+      </div>
+      <aside class="inspector" hidden></aside>
+      <div class="zoom"><button data-do="out" aria-label="축소">−</button><button data-do="fit" title="화면에 맞추기"></button><button data-do="in" aria-label="확대">+</button></div>
+      <p class="toast" role="status" hidden></p>
+    </section>
+    <aside class="panel" aria-label="AI 도우미">
+      <div class="panel-head"><strong>AI 도우미</strong><button class="model" data-do="model" title="AI 모델 관리"></button></div>
+      <div class="log" aria-live="polite"></div>
+      <form class="composer">
+        <div class="modes" role="radiogroup" aria-label="할 일">
+          <label><input type="radio" name="mode" value="edit"><span>고치기</span></label>
+          <label><input type="radio" name="mode" value="create"><span>새로 그리기</span></label>
+          <label><input type="radio" name="mode" value="briefing"><span>회의 대본</span></label>
+        </div>
+        <ul class="files" hidden></ul>
+        <textarea rows="4" aria-label="AI에게 부탁할 내용"></textarea>
+        <div class="send-row"><button type="button" data-do="attach" title="상담 기록·사례 문서 첨부">첨부</button><button class="main send" type="submit">보내기</button></div>
+        <p class="notice">적은 글과 첨부 내용은 고른 AI로 전송됩니다. 실명 대신 가명을 쓰세요. 주민등록번호와 전화번호는 지우고 보냅니다.</p>
+      </form>
+    </aside>
+  </main>
+  <input type="file" id="import" accept=".json,.genogram" hidden>
+</body>
+</html>
