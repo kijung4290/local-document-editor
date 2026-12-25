@@ -77,14 +77,24 @@ const allowedChannels = new Set([
   'sheets:ai-tool-capabilities', 'slides:ai-tool-capabilities', 'slides:ai-default-fonts',
   'slides:ai-template-selection-get',
 ]);
+// @ 로 고른 탭을 편집기가 읽기 직전에, 그 탭의 지금 내용을 받아 둡니다.
+const readsAttachment = /(?:^|:)files[:-]read$|^park:read-document$/;
+const withOpenTabs = (channel, handler) => readsAttachment.test(channel) ? async (event, file, ...args) => {
+  const current = await globalThis.parkOpenTabs?.current(event.sender.id, file) ?? file;
+  await globalThis.parkOpenTabs?.prepare([current]);
+  return handler(event, current, ...args);
+} : (event, ...args) => {
+  const ready = globalThis.parkOpenTabs?.prepare(args);
+  return ready ? ready.then(() => handler(event, ...args)) : handler(event, ...args);
+};
 const registerHandler = ipcMain.handle.bind(ipcMain);
-ipcMain.handle = (channel, handler) => registerHandler(channel,
+ipcMain.handle = (channel, handler) => registerHandler(channel, withOpenTabs(channel,
   wrapAiHandler(channel, handler) ?? (
     disabledChannel.test(channel) && !allowedChannels.has(channel)
       ? () => { throw new Error('일잘랩오피스에서는 이 외부 연동을 사용할 수 없습니다.'); }
       : handler
   ),
-);
+));
 
 require('./park-main.cjs');
 require(`./${require('./package.json').upstreamMain}`);

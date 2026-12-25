@@ -92,6 +92,12 @@ main { flex: 1; min-height: 0; display: flex; gap: 10px; padding: 0 12px 12px; }
 .files li { display: flex; align-items: center; max-width: 100%; padding-left: 10px; border-radius: 9px; background: var(--tool-soft); }
 .files span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .files button { min-height: 26px; padding: 0 8px; }
+.mentions { margin: 0 0 8px; padding: 4px; max-height: 220px; overflow-y: auto; border: 1px solid var(--line); border-radius: 9px; background: var(--paper); box-shadow: var(--lift); list-style: none; }
+.mentions li { padding: 5px 8px; border-radius: 7px; cursor: pointer; }
+.mentions li[aria-selected='true'] { background: var(--tool-soft); }
+.mentions li[aria-disabled='true'] { opacity: .5; cursor: default; }
+.mentions :is(span, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mentions small { color: var(--muted); }
 .send-row { display: flex; justify-content: space-between; margin-top: 8px; }
 .notice { margin: 8px 0 0; font-size: 11.5px; line-height: 1.45; color: var(--muted); }
 body.no-panel .panel { display: none; }

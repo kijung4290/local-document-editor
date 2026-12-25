@@ -56,7 +56,8 @@
           <label><input type="radio" name="mode" value="briefing"><span>회의 대본</span></label>
         </div>
         <ul class="files" hidden></ul>
-        <textarea rows="4" aria-label="AI에게 부탁할 내용"></textarea>
+        <ul class="mentions" id="mentions" role="listbox" aria-label="참고할 문서" hidden></ul>
+        <textarea rows="4" aria-label="AI에게 부탁할 내용" aria-controls="mentions"></textarea>
         <div class="send-row"><button type="button" data-do="attach" title="상담 기록·사례 문서 첨부">첨부</button><button class="main send" type="submit">보내기</button></div>
         <p class="notice">적은 글과 첨부 내용은 고른 AI로 전송됩니다. 실명 대신 가명을 쓰세요. 주민등록번호와 전화번호는 지우고 보냅니다.</p>
       </form>

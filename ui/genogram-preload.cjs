@@ -10,6 +10,9 @@ contextBridge.exposeInMainWorld('genogramHost', {
   exportFile: (name, ext, bytes) => ipcRenderer.invoke('park:genogram-export', { name, ext, bytes }),
   copyImage: (bytes) => ipcRenderer.invoke('park:genogram-copy', bytes),
   copyText: (text) => ipcRenderer.invoke('park:genogram-copy', text),
+  // @ 로 고를 수 있는, 다른 탭에 열린 문서와 최근 문서
+  documents: () => ipcRenderer.invoke('doc:attach-list'),
+  readDocument: (path) => ipcRenderer.invoke('park:read-document', path),
   attach: () => ipcRenderer.invoke('park:genogram-attach'),
   theme: () => ipcRenderer.invoke('app:get-theme'),
   onTheme: (listener) => ipcRenderer.on('app:theme-changed', (_, theme) => listener(theme)),

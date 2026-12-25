@@ -1,6 +1,6 @@
-import { createProject, countsOf, editProject, maxInput, writeBriefing } from './ai.js';
+import { createProject, countsOf, editProject, maskNumbers, maxInput, writeBriefing } from './ai.js';
 import { addLink, addNode, addRelative, changed, emptyProject, householdsOf, possibleLinks, readProject, refit, removeItems, setMembers } from './edit.js';
-import { connectionKindOf, nodeKindOf } from './engine.js';
+import { compactFamilyTreeProjectForDescription_, connectionKindOf, nodeKindOf } from './engine.js';
 import { layoutProject, noteBox } from './layout.js';
 import { drawProject, exportSvg, extentOf } from './render.js';
 
@@ -549,8 +549,7 @@ function paintFiles() {
   $('.files').hidden = !files.length;
 }
 
-async function attach() {
-  const added = await host.attach();
+function addFiles(added) {
   for (const file of added) {
     if (file.error) say(`${file.name}: ${file.error}`);
     else if (!file.text.trim()) say(`${file.name}에서 글자를 찾지 못했습니다. 스캔한 문서는 읽을 수 없습니다.`);
@@ -558,6 +557,76 @@ async function attach() {
   }
   paintFiles();
 }
+const attach = async () => addFiles(await host.attach());
+
+/* 입력란에서 @ 를 치면 다른 탭에 열린 문서와 최근 문서를 골라 첨부합니다. */
+const mentions = $('.mentions');
+let documents = null;
+let mention = null;
+let picked = 0;
+function closeMentions() {
+  mention = null;
+  documents = null;
+  mentions.hidden = true;
+  input.removeAttribute('aria-activedescendant');
+}
+function paintMentions() {
+  const query = mention.query.normalize('NFC').toLowerCase();
+  const rows = documents.filter((item) => item.name.normalize('NFC').toLowerCase().includes(query)).slice(0, 30);
+  mention.rows = rows;
+  picked = Math.min(picked, Math.max(0, rows.length - 1));
+  mentions.replaceChildren(...rows.map((item, index) => {
+    const row = element('li', { id: `mention-${index}`, title: item.path ?? '' }, element('span', { textContent: item.name }),
+      element('small', { textContent: item.state === 'ok' ? item.dir : '저장하면 붙일 수 있어요' }));
+    row.setAttribute('role', 'option');
+    row.setAttribute('aria-selected', index === picked);
+    row.setAttribute('aria-disabled', item.state !== 'ok');
+    // 입력란의 커서를 잃지 않게 누르는 순간 고릅니다.
+    row.addEventListener('mousedown', (event) => { event.preventDefault(); void pickMention(item); });
+    return row;
+  }));
+  mentions.hidden = !rows.length;
+  if (rows.length) {
+    input.setAttribute('aria-activedescendant', `mention-${picked}`);
+    mentions.children[picked].scrollIntoView({ block: 'nearest' });
+  } else input.removeAttribute('aria-activedescendant');
+}
+async function trackMention() {
+  const typed = /(?:^|\s)@([^\n@]{0,60})$/.exec(input.value.slice(0, input.selectionStart));
+  if (!typed) return closeMentions();
+  const start = input.selectionStart - typed[1].length - 1;
+  if (mention?.start !== start) {
+    picked = 0;
+    mention = { start, query: typed[1], rows: [] };
+    const current = mention;
+    const result = await host.documents().catch(() => null);
+    if (mention !== current) return;
+    documents = result?.items ?? [];
+  } else mention.query = typed[1];
+  if (documents) paintMentions();
+}
+async function pickMention(item) {
+  if (item.state !== 'ok') return;
+  const { start, query } = mention;
+  input.setRangeText('', start, start + query.length + 1, 'end');
+  closeMentions();
+  const result = await host.readDocument(item.path).catch((error) => ({ ok: false, error: error.message }));
+  addFiles([result.ok ? { name: item.name, text: result.text, total: result.totalChars } : { name: item.name, error: result.error }]);
+}
+input.addEventListener('input', () => void trackMention());
+input.addEventListener('blur', closeMentions);
+input.addEventListener('keydown', (event) => {
+  if (mentions.hidden || event.isComposing) return;
+  const { rows } = mention;
+  if (event.key === 'Escape') closeMentions();
+  else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    picked = (picked + (event.key === 'ArrowDown' ? 1 : rows.length - 1)) % rows.length;
+    paintMentions();
+  } else if (event.key === 'Enter' || event.key === 'Tab') void pickMention(rows[picked]);
+  else return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+});
 
 function setBusy(value) {
   busy = value;
@@ -725,7 +794,11 @@ document.addEventListener('click', async (event) => {
 });
 
 // 앱의 탭 메뉴와 닫기 확인이 부릅니다.
-window.genogramTab = { run: (action) => action === 'print' ? print() : save(action === 'save-as') };
+window.genogramTab = {
+  run: (action) => action === 'print' ? print() : save(action === 'save-as'),
+  // 다른 편집기의 AI가 이 가계도를 참고할 때 읽는 글입니다. 좌표는 빼고 가족과 관계만 담습니다.
+  text: () => maskNumbers(JSON.stringify(compactFamilyTreeProjectForDescription_(project), null, 1)),
+};
 
 const night = matchMedia('(prefers-color-scheme: dark)');
 let theme = 'system';

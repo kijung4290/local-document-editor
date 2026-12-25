@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { addBrandUi, brandEditorUi, brandExecutable, brandMain, productName } from './build/brand.mjs';
 import { buildGenogram, patchGenogramMain } from './build/genogram.mjs';
+import { addMentionPanels, patchOpenTabsMain } from './build/open-tabs.mjs';
 import { patchSplitAi } from './build/split-ai.mjs';
 import { addTableBorders } from './build/table-border.mjs';
 import { patchTabMain } from './build/tabs.mjs';
@@ -50,13 +51,14 @@ export async function prepare(source, { output = runtime, version, repository } 
     if (original.split(updateStart).length !== 2) {
       throw new Error('런타임 시작 코드를 확인하지 못했습니다. 지원 버전의 Windows x64 배포본을 확인해 주세요.');
     }
-    await writeFile(shellMain, connectUpdateCheck(patchGenogramMain(patchVideoMain(patchSplitAi(patchTabMain(brandMain(original.replace(updateStart, ''))))))));
+    await writeFile(shellMain, connectUpdateCheck(patchOpenTabsMain(patchGenogramMain(patchVideoMain(patchSplitAi(patchTabMain(brandMain(original.replace(updateStart, '')))))))));
     await cp(join(project, 'offline-main.cjs'), join(extracted, 'offline-main.cjs'));
     await addBrandUi(extracted);
     await buildGenogram(join(extracted, 'out'));
     await buildVideo(join(extracted, 'out', 'video'));
     await brandEditorUi(join(assembled, 'resources'));
     await addTableBorders(join(assembled, 'resources'));
+    await addMentionPanels(join(assembled, 'resources'));
     if (repository) {
       await build({
         entryPoints: [join(project, 'build', 'updater.cjs')],
