@@ -84,6 +84,7 @@ export async function packageWindows(runtime, output, version) {
         uninstallerIcon: appIcon,
         shortcutName: productName,
         uninstallDisplayName: productName,
+        include: join(project, 'build', 'installer.nsh'),
       },
       publish: {
         provider: 'generic', url: `https://github.com/${repository}/releases/latest/download/`,
