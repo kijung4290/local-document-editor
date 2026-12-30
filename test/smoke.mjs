@@ -1,9 +1,22 @@
 // 일회용 CI 환경에서만 실행합니다. 사용자 프로필에 연결하지 않습니다.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 if (!process.env.GITHUB_ACTIONS || process.platform === 'win32') throw new Error('Linux와 macOS CI 전용입니다.');
+// 작은 가상 화면에서 기본 창(1360×900)이 처음부터 최대화되면 복원할 크기가 없습니다.
+// 테스트 전용 Mac의 빈 프로필에 화면보다 작은 시작 크기를 명시합니다.
+if (process.platform === 'darwin') {
+  const profile = join(homedir(), 'Library', 'Application Support', 'LocalDocumentEditor');
+  await mkdir(profile, { recursive: true });
+  await writeFile(join(profile, 'app-settings.json'), JSON.stringify({
+    language: 'ko', onboardingSeen: true,
+    windowBounds: { x: 20, y: 60, width: 800, height: 560, maximized: false },
+  }), { flag: 'wx' });
+}
 const executable = process.platform === 'linux' ? 'runtime/LocalDocs/LocalDocs' : 'runtime/LocalDocs.app/Contents/MacOS/IeumOffice';
 const child = spawn(executable, ['--remote-debugging-port=9233'], { stdio: 'inherit' });
 let client;

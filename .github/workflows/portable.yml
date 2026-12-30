@@ -3,6 +3,12 @@ name: Linux와 macOS 실행 확인
 on:
   workflow_call:
   workflow_dispatch:
+    inputs:
+      os:
+        description: 실행 확인 환경
+        type: choice
+        options: [all, ubuntu-22.04, macos-15-intel, macos-15, macos-26]
+        default: all
 
 permissions:
   contents: read
@@ -12,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, macos-15, macos-15-intel]
+        os: ${{ fromJSON((inputs.os && inputs.os != 'all') && format('["{0}"]', inputs.os) || '["ubuntu-22.04","macos-15","macos-15-intel"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
