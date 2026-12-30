@@ -60,7 +60,10 @@ net.Socket.prototype.connect = function connectLocally(...args) {
 const openExternal = shell.openExternal.bind(shell);
 const repositoryPage = 'https://github.com/kijung4290/local-document-editor';
 if (!updater) {
-  app.on('park:check-updates', () => void openExternal(`${repositoryPage}/releases/latest`));
+  const showReleases = () => openExternal(`${repositoryPage}/releases/latest`);
+  app.on('park:check-updates', () => void showReleases());
+  ipcMain.handle('park:update-state', () => ({ version: app.getVersion(), status: 'manual' }));
+  ipcMain.handle('park:update-run', showReleases);
 }
 shell.openExternal = async (address) => {
   if ([repositoryPage, `${repositoryPage}/releases/latest`].includes(address) || permittedAiBrowser(address)) return openExternal(address);

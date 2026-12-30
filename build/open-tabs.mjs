@@ -155,6 +155,11 @@ export function patchOpenTabsMain(source) {
   const changes = [
     ['const pathKey$3 = (path2) => path$1.resolve(path2).toLowerCase();',
       'const pathKey$3 = (path2) => process.platform === "win32" ? path$1.resolve(path2).toLowerCase() : path$1.resolve(path2);'],
+    ['legacyCopyTabs.get(path$1.resolve(filePath).toLowerCase())', 'legacyCopyTabs.get(pathKey$3(filePath))'],
+    ['const key2 = path$1.resolve(filePath).toLowerCase();\n  const known = legacyCopyTabs.get(key2);',
+      'const key2 = pathKey$3(filePath);\n  const known = legacyCopyTabs.get(key2);'],
+    ['(open2) => path$1.resolve(open2).toLowerCase() === path$1.resolve(path2).toLowerCase()',
+      '(open2) => pathKey$3(open2) === pathKey$3(path2)'],
     ['function createDocList(deps2) {', `const parkOpenTabs = (${openTabsHost.toString()})({
   fs: node_fs, path: path$1, folder: () => path$1.join(require$$1.app.getPath("userData"), "open-tabs")
 });

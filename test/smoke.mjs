@@ -50,16 +50,17 @@ try {
     return width > 0 && height > 0 && Math.abs(x + width*(3-i) - innerWidth) < 3 &&
       b.contains(document.elementFromPoint(x+width/2,y+height/2));
   })`));
-  const { windowId } = await command('Browser.getWindowForTarget');
+  console.log('시작 화면과 버튼 위치 확인');
   const click = (i) => evaluate(`${buttons}[${i}].click()`);
   await click(1);
   await waitFor(() => evaluate(`${buttons}[1].title === "이전 크기로 복원"`), '최대화');
   await click(1);
   await waitFor(() => evaluate(`${buttons}[1].title === "최대화"`), '복원');
+  console.log('최대화와 복원 확인');
+  await waitFor(() => evaluate('!document.hidden'), '창 표시');
   await click(0);
-  await waitFor(async () => (await command('Browser.getWindowBounds', { windowId })).bounds.windowState === 'minimized', '최소화');
-  await command('Browser.setWindowBounds', { windowId, bounds: { windowState: 'normal' } });
-  await delay(600);
+  await waitFor(() => evaluate('document.hidden'), '최소화');
+  console.log('최소화 확인');
   await evaluate(`setTimeout(() => ${buttons}[2].click(), 100)`);
   await waitFor(() => child.exitCode === 0 || client.readyState === WebSocket.CLOSED, '닫기').catch((error) => {
     if (child.exitCode !== 0) throw error;

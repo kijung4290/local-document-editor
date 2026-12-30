@@ -123,6 +123,7 @@ function paintUpdate(state) {
   updateRow.querySelector('.park-update-version').textContent = `버전 ${version}`;
   updateRow.querySelector('.park-update-text').textContent = {
     idle: '업데이트 확인',
+    manual: '최신 릴리스 열기',
     checking: '업데이트 확인 중…',
     latest: '최신 버전입니다',
     downloading: `${next} 받는 중 ${percent}%`,
