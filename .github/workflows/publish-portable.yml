@@ -40,7 +40,7 @@ jobs:
           gh api "$base/jobs" > jobs.json
           gh api "$base/artifacts" > artifacts.json
           count=0
-          for os in ubuntu-22.04 macos-15-intel macos-15; do
+          for os in ubuntu-22.04 macos-15-intel macos-26 macos-15; do
             if ! jq -e --arg name "portable ($os)" '.jobs[] | select(.name == $name and .conclusion == "success") | .name' jobs.json; then
               echo "$os 실행 확인 미완료"
               continue
@@ -48,7 +48,7 @@ jobs:
             case "$os" in
               ubuntu-22.04) suffix=linux-x64.tar.gz ;;
               macos-15-intel) suffix=darwin-x64.zip ;;
-              macos-15) suffix=darwin-arm64.zip ;;
+              macos-26|macos-15) suffix=darwin-arm64.zip ;;
             esac
             file="ParkOffice-${TAG#v}-$suffix"
             info=$(jq -ce --arg name "portable-$os" '.artifacts[] | select(.name == $name and .expired == false)' artifacts.json)
