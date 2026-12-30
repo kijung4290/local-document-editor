@@ -128,6 +128,8 @@ npm run build:portable
 npm start
 ```
 
+배포 시 GitHub Actions에서 **Linux와 macOS 실행 확인**을 릴리스와 같은 커밋으로 실행합니다. **검증한 Linux와 macOS 실행본 게시**에 앞 실행의 번호와 릴리스 태그를 입력하면 검사를 통과한 환경의 파일만 첨부합니다. 늦게 끝난 환경은 같은 번호로 다시 실행해 추가할 수 있습니다.
+
 ## 사용한 오픈소스
 
 - [이음오피스](https://github.com/pblsketch/ieumoffice) · Apache-2.0. 탭·문서 라우팅과 형식별 편집 모듈.

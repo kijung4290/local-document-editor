@@ -1,0 +1,79 @@
+name: 검증한 Linux와 macOS 실행본 게시
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 실행 확인 워크플로의 실행 번호
+        required: true
+        type: string
+      tag:
+        description: 기존 릴리스 태그
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ inputs.run_id }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: 태그와 동일한 커밋에서 검증된 파일만 게시
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$RUN_ID" =~ ^[0-9]+$ ]]
+          gh release view "$TAG" --json tagName --jq .tagName
+          commit=$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)
+          base="repos/$GH_REPO/actions/runs/$RUN_ID"
+          gh api "$base" | jq -e --arg sha "$commit" --arg repo "$GH_REPO" '
+            .head_sha == $sha and .head_repository.full_name == $repo and
+            .path == ".github/workflows/portable.yml" and .event == "workflow_dispatch"'
+          gh api "$base/jobs" > jobs.json
+          gh api "$base/artifacts" > artifacts.json
+          count=0
+          for os in ubuntu-22.04 macos-15-intel macos-15; do
+            if ! jq -e --arg name "portable ($os)" '.jobs[] | select(.name == $name and .conclusion == "success") | .name' jobs.json; then
+              echo "$os 실행 확인 미완료"
+              continue
+            fi
+            case "$os" in
+              ubuntu-22.04) suffix=linux-x64.tar.gz ;;
+              macos-15-intel) suffix=darwin-x64.zip ;;
+              macos-15) suffix=darwin-arm64.zip ;;
+            esac
+            file="ParkOffice-${TAG#v}-$suffix"
+            info=$(jq -ce --arg name "portable-$os" '.artifacts[] | select(.name == $name and .expired == false)' artifacts.json)
+            id=$(jq -r .id <<< "$info")
+            digest=$(jq -r .digest <<< "$info")
+            gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > artifact.zip
+            echo "${digest#sha256:}  artifact.zip" | sha256sum -c -
+            [[ "$(unzip -Z1 artifact.zip)" == "$file" ]]
+            unzip -p artifact.zip "$file" > "$file"
+            if [[ "$file" == *.zip ]]; then
+              unzip -tq "$file"
+              unzip -Z1 "$file" > files.txt
+              grep -Fx 'LocalDocs.app/Contents/MacOS/IeumOffice' files.txt
+            else
+              tar -tzf "$file" > files.txt
+              grep -Fx 'LocalDocs/LocalDocs' files.txt
+            fi
+            grep -E '/[Rr]esources/app.asar$' files.txt
+            hash="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+            published() {
+              gh release view "$TAG" --json assets | jq -r --arg name "$file" '.assets[] | select(.name == $name) | .digest'
+            }
+            if [[ -z "$(published)" ]]; then gh release upload "$TAG" "$file"; fi
+            [[ "$(published)" == "$hash" ]]
+            echo "$file 게시 검증 완료"
+            count=$((count + 1))
+          done
+          [[ "$count" -gt 0 ]]
