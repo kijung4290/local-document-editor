@@ -18,7 +18,13 @@ Windows, Linux, macOS에서 문서를 탭으로 여는 로컬 편집기입니다
 
 [최신 릴리스](https://github.com/kijung4290/local-document-editor/releases/latest)에서 운영체제와 CPU에 맞는 압축 파일을 선택하세요. 두 환경은 시험 지원 단계입니다. 별도 창으로 떼어 낸 문서와 시스템 대화상자는 운영체제의 창 버튼을 사용합니다.
 
-- **Linux x64**에서는 `ParkOffice-버전-linux-x64.tar.gz`를 풀고 `./LocalDocs/LocalDocs`를 실행하세요. 그래픽 데스크톱과 Electron 실행에 필요한 GTK, NSS, ALSA 라이브러리 및 사용자 네임스페이스 지원이 필요합니다.
+- **Linux x64**에서는 `ParkOffice-버전-linux-x64.tar.gz`를 풀고 `./LocalDocs/LocalDocs`를 실행하세요. 그래픽 데스크톱과 Electron 실행에 필요한 GTK, NSS, ALSA 라이브러리가 필요합니다. Ubuntu 23.10 이상처럼 프로그램이 직접 샌드박스를 만들지 못하게 막은 배포판에서는 앱이 바로 종료됩니다. 압축을 푼 폴더에서 아래 명령을 한 번 실행한 뒤 다시 여세요. 새 버전을 풀 때마다 필요합니다.
+
+  ```sh
+  sudo chown root:root LocalDocs/chrome-sandbox
+  sudo chmod 4755 LocalDocs/chrome-sandbox
+  ```
+
 - **macOS**에서는 Apple Silicon용 `darwin-arm64.zip` 또는 Intel용 `darwin-x64.zip`으로 끝나는 파일을 풀고 `LocalDocs.app`을 여세요. 개발자 인증서 서명과 Apple 공증이 없어 보안 설정에 따라 실행이 제한될 수 있습니다.
 - **업데이트**는 시작 화면의 **최신 릴리스 열기**로 받습니다. 앱을 닫고 새 폴더에 풀어 실행하세요. 자동 설치, 탐색기 연결 등록, 문서도구.cmd는 Windows 설치본에서만 제공합니다.
 - 앱 데이터는 Linux에서 `$XDG_CONFIG_HOME/LocalDocumentEditor`(기본값 `~/.config/LocalDocumentEditor`), macOS에서 `~/Library/Application Support/LocalDocumentEditor`에 보관합니다.
@@ -117,7 +123,7 @@ npm ci
 npm run build:windows
 ```
 
-`release/`에 설치 파일과 `latest.yml`이 생성됩니다. 패키지 버전을 올리고 같은 버전의 `vX.Y.Z` 태그를 푸시하면 GitHub Actions가 빌드하여 릴리스를 게시합니다. 로컬에서 소스로만 실행할 때는 이음오피스 0.13.4를 설치한 뒤 `npm run prepare:runtime`과 `npm start`를 실행하세요.
+`release/`에 설치 파일과 `latest.yml`이 생성됩니다. 패키지 버전을 올리고 같은 버전의 `vX.Y.Z` 태그를 푸시하면 GitHub Actions가 Windows, Linux, macOS 파일을 함께 빌드하고 확인해 릴리스에 게시합니다. 로컬에서 소스로만 실행할 때는 이음오피스 0.13.4를 설치한 뒤 `npm run prepare:runtime`과 `npm start`를 실행하세요.
 
 Linux x64 또는 macOS에서 실행본을 만들 때는 아래 명령을 사용합니다. 해당 시스템의 이음오피스 배포 파일을 내려받아 SHA-256을 확인하고 `runtime/`에 실행본을, `release/`에 압축 파일을 만듭니다. Linux는 dpkg-deb와 tar, macOS는 ditto와 codesign을 사용합니다. 이미 실행본이 있다면 빌드 전에 `runtime/`을 다른 곳으로 옮겨 두세요.
 
@@ -128,7 +134,7 @@ npm run build:portable
 npm start
 ```
 
-배포 시 GitHub Actions에서 **Linux와 macOS 실행 확인**을 릴리스와 같은 커밋으로 실행합니다. **검증한 Linux와 macOS 실행본 게시**에 앞 실행의 번호와 릴리스 태그를 입력하면 검사를 통과한 환경의 파일만 첨부합니다. 늦게 끝난 환경은 같은 번호로 다시 실행해 추가할 수 있습니다.
+태그를 만들기 전에 브랜치에서 **일잘랩오피스 릴리스** 워크플로를 수동으로 실행하면, 게시하지 않고 세 운영체제의 빌드와 확인만 합니다. 태그를 푸시했을 때 한 운영체제가 실패하거나 Mac 러너가 붐벼 취소되면 확인을 통과한 파일만 먼저 게시됩니다. 실행 화면에서 **Re-run failed jobs**를 누르면 빠진 파일이 추가됩니다.
 
 ## 사용한 오픈소스
 

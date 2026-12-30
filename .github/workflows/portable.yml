@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON((inputs.os && inputs.os != 'all') && format('["{0}"]', inputs.os) || '["ubuntu-22.04","macos-26","macos-15-intel"]') }}
+        os: ${{ fromJSON((inputs.os && inputs.os != 'all') && format('["{0}"]', inputs.os) || '["ubuntu-22.04","ubuntu-24.04","macos-26","macos-15-intel"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
@@ -37,11 +37,18 @@ jobs:
           # Ubuntu 24.04부터 소리 라이브러리의 패키지 이름이 바뀌었습니다.
           sound=$(apt-cache show libasound2t64 > /dev/null 2>&1 && echo libasound2t64 || echo libasound2)
           sudo apt-get install -y openbox xvfb libgtk-3-0 libnss3 "$sound"
+          # 앱이 스스로 샌드박스를 만들 수 없는 배포판에서는 README에 안내한 명령을 그대로 적용해 확인합니다.
+          if [ "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ]; then
+            sudo chown root:root runtime/LocalDocs/chrome-sandbox
+            sudo chmod 4755 runtime/LocalDocs/chrome-sandbox
+          fi
           xvfb-run -a -s '-screen 0 1920x1080x24' sh -c 'openbox & node test/smoke.mjs'
       - name: macOS에서 창 제어 확인
         if: runner.os == 'macOS'
         run: node test/smoke.mjs
+      # Linux 배포 파일은 Ubuntu 22.04에서 만든 것을 씁니다. 24.04는 실행만 확인합니다.
       - uses: actions/upload-artifact@v6
+        if: matrix.os != 'ubuntu-24.04'
         with:
           name: portable-${{ matrix.os }}
           path: release/ParkOffice-*
