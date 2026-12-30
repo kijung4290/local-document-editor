@@ -40,7 +40,7 @@ try {
     const plist = join(output, 'Contents', 'Info.plist');
     const set = (key, value) => run('/usr/libexec/PlistBuddy', ['-c', `Set :${key} ${value}`, plist]);
     await set('CFBundleIdentifier', 'kr.wonju.LocalDocumentEditor');
-    await set('CFBundleName', 'LocalDocs');
+    // Electron이 CFBundleName으로 Helper 앱을 찾으므로 사용자에게 보이는 이름만 바꿉니다.
     await set('CFBundleDisplayName', productName);
     await set('CFBundleShortVersionString', version);
     await set('CFBundleVersion', version);
