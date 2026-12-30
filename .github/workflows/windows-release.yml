@@ -1,12 +1,15 @@
-name: Windows 설치본 릴리스
+name: 일잘랩오피스 릴리스
 
+# - 태그(vX.Y.Z)를 푸시하면 Windows 설치본, Linux와 macOS 실행본을 함께 빌드하고 확인해 한 릴리스에 게시합니다.
+# - 브랜치에서 수동으로 실행하면 게시하지 않고 빌드와 확인만 합니다. 태그를 만들기 전에 먼저 돌려 봅니다.
+# - Mac arm64 러너가 붐벼 작업이 취소되면 나머지 파일만 게시됩니다. 실행 화면에서 "Re-run failed jobs"를 누르면 빠진 파일이 추가됩니다.
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: windows-release-${{ github.ref }}
@@ -16,25 +19,29 @@ jobs:
   release:
     runs-on: windows-latest
     timeout-minutes: 40
+    permissions:
+      contents: write
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: '24.23.0'
           cache: npm
       - name: 버전과 태그 확인
+        if: github.ref_type == 'tag'
         shell: pwsh
         run: |
           $version = node -p "require('./package.json').version"
-          if ($env:GITHUB_REF_TYPE -ne 'tag' -or $env:GITHUB_REF_NAME -ne "v$version") {
+          if ($env:GITHUB_REF_NAME -ne "v$version") {
             throw 'package.json의 버전과 일치하는 태그를 선택해야 합니다.'
           }
       - run: npm ci --omit=optional --no-fund
       - run: npm test
       - run: npm run build:windows
       - name: 공개 릴리스 게시
+        if: github.ref_type == 'tag'
         shell: pwsh
         run: |
           $tag = $env:GITHUB_REF_NAME
@@ -54,3 +61,19 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           gh release edit $tag --draft=false --latest
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  portable:
+    uses: ./.github/workflows/portable.yml
+
+  # 한 운영체제가 실패하거나 취소돼도 확인을 통과한 나머지 파일은 게시합니다.
+  publish-portable:
+    needs: [release, portable]
+    if: ${{ !cancelled() && needs.release.result == 'success' }}
+    permissions:
+      actions: read
+      contents: write
+    uses: ./.github/workflows/publish-portable.yml
+    with:
+      run_id: ${{ github.run_id }}
+      tag: ${{ github.ref_name }}
+      dry_run: ${{ github.ref_type != 'tag' }}

@@ -7,7 +7,7 @@ on:
       os:
         description: 실행 확인 환경
         type: choice
-        options: [all, ubuntu-22.04, macos-15-intel, macos-15, macos-26]
+        options: [all, ubuntu-22.04, ubuntu-24.04, macos-15-intel, macos-15, macos-26]
         default: all
 
 permissions:

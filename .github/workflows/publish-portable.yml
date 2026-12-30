@@ -1,6 +1,19 @@
 name: 검증한 Linux와 macOS 실행본 게시
 
 on:
+  # 릴리스 워크플로가 같은 실행에서 만든 파일을 넘겨줍니다.
+  workflow_call:
+    inputs:
+      run_id:
+        required: true
+        type: string
+      tag:
+        required: true
+        type: string
+      dry_run:
+        description: 게시하지 않고 파일만 확인
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       run_id:
@@ -25,23 +38,32 @@ jobs:
       GH_REPO: ${{ github.repository }}
       RUN_ID: ${{ inputs.run_id }}
       TAG: ${{ inputs.tag }}
+      DRY_RUN: ${{ inputs.dry_run || false }}
     steps:
       - name: 태그와 동일한 커밋에서 검증된 파일만 게시
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$RUN_ID" =~ ^[0-9]+$ ]]
-          gh release view "$TAG" --json tagName --jq .tagName
-          commit=$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          if [[ "$DRY_RUN" == true ]]; then
+            commit=$GITHUB_SHA
+            TAG=v$(gh api "repos/$GH_REPO/contents/package.json?ref=$commit" -H 'Accept: application/vnd.github.raw+json' | jq -r .version)
+          else
+            [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            gh release view "$TAG" --json tagName --jq .tagName
+            commit=$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)
+          fi
           base="repos/$GH_REPO/actions/runs/$RUN_ID"
           gh api "$base" | jq -e --arg sha "$commit" --arg repo "$GH_REPO" '
             .head_sha == $sha and .head_repository.full_name == $repo and
-            .path == ".github/workflows/portable.yml" and .event == "workflow_dispatch"'
+            ((.path == ".github/workflows/portable.yml" and .event == "workflow_dispatch") or
+              .path == ".github/workflows/windows-release.yml")'
           gh api "$base/jobs" > jobs.json
           gh api "$base/artifacts" > artifacts.json
           count=0
           for os in ubuntu-22.04 macos-15-intel macos-26 macos-15; do
-            if ! jq -e --arg name "portable ($os)" '.jobs[] | select(.name == $name and .conclusion == "success") | .name' jobs.json; then
+            # 릴리스 워크플로가 부르면 작업 이름 앞에 "portable / "가 붙습니다.
+            if ! jq -e --arg name "portable ($os)" '.jobs[] | select((.name | split(" / ") | last) == $name and .conclusion == "success") | .name' jobs.json; then
               echo "$os 실행 확인 미완료"
               continue
             fi
@@ -68,12 +90,13 @@ jobs:
             fi
             grep -E '/[Rr]esources/app.asar$' files.txt
             hash="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+            count=$((count + 1))
+            if [[ "$DRY_RUN" == true ]]; then echo "$file 확인 완료 (게시 안 함)"; rm "$file" artifact.zip; continue; fi
             published() {
               gh release view "$TAG" --json assets | jq -r --arg name "$file" '.assets[] | select(.name == $name) | .digest'
             }
             if [[ -z "$(published)" ]]; then gh release upload "$TAG" "$file"; fi
             [[ "$(published)" == "$hash" ]]
             echo "$file 게시 검증 완료"
-            count=$((count + 1))
           done
           [[ "$count" -gt 0 ]]
