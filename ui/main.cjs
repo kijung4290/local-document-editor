@@ -1,4 +1,5 @@
-const { app, session, webFrameMain } = require('electron');
+const { app, BrowserWindow, ipcMain, session, webFrameMain } = require('electron');
+const { pathToFileURL } = require('node:url');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 
@@ -19,6 +20,27 @@ function isEditor(url) {
   } catch {
     return false;
   }
+}
+
+// 주 창에서 자신을 제어하는 요청만 받고, 편집기와 하위 프레임은 제외합니다.
+if (process.platform !== 'win32') {
+  const shellPage = pathToFileURL(join(__dirname, 'out', 'renderer', 'index.html')).href;
+  ipcMain.handle('park:window', (event, action) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (!win || win.isDestroyed() || win.webContents !== event.sender ||
+        event.senderFrame !== event.sender.mainFrame || event.sender.getURL().split(/[?#]/)[0] !== shellPage) return;
+    switch (action) {
+      case 'minimize': return win.minimize();
+      case 'toggle': return win.isMaximized() ? win.unmaximize() : win.maximize();
+      case 'close': return win.close();
+      case 'state': return win.isMaximized();
+    }
+  });
+  app.on('browser-window-created', (_, win) => {
+    const sync = () => win.webContents.send('park:window-state', win.isMaximized());
+    win.on('maximize', sync);
+    win.on('unmaximize', sync);
+  });
 }
 
 // 영상 편집 탭에서 만든 파일은 저장할 곳을 묻습니다. 처음에는 동영상 폴더를 보여 줍니다.

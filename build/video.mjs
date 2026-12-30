@@ -15,7 +15,8 @@ function installPackages() {
   const npm = process.env.npm_execpath;
   const args = ['ci', '--prefix', root, '--no-fund', '--no-audit'];
   if (npm) execFileSync(process.execPath, [npm, ...args], { cwd: root, stdio: 'inherit', windowsHide: true });
-  else execFileSync('npm.cmd', args, { cwd: root, stdio: 'inherit', shell: true, windowsHide: true });
+  else if (process.platform === 'win32') execFileSync('npm.cmd', args, { cwd: root, stdio: 'inherit', shell: true, windowsHide: true });
+  else execFileSync('npm', args, { cwd: root, stdio: 'inherit' });
 }
 
 // opencut-wasm은 번들러가 wasm을 모듈로 읽는다고 가정합니다. 앱 안의 파일로 두고 직접 불러옵니다.

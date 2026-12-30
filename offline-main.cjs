@@ -8,7 +8,7 @@ const profile = path.join(app.getPath('appData'), 'LocalDocumentEditor');
 mkdirSync(profile, { recursive: true });
 app.setPath('userData', profile);
 app.setPath('sessionData', profile);
-app.setAppUserModelId('kr.wonju.LocalDocumentEditor');
+if (process.platform === 'win32') app.setAppUserModelId('kr.wonju.LocalDocumentEditor');
 try {
   writeFileSync(path.join(profile, 'app-settings.json'), JSON.stringify({
     language: 'ko',
@@ -59,6 +59,9 @@ net.Socket.prototype.connect = function connectLocally(...args) {
 
 const openExternal = shell.openExternal.bind(shell);
 const repositoryPage = 'https://github.com/kijung4290/local-document-editor';
+if (!updater) {
+  app.on('park:check-updates', () => void openExternal(`${repositoryPage}/releases/latest`));
+}
 shell.openExternal = async (address) => {
   if ([repositoryPage, `${repositoryPage}/releases/latest`].includes(address) || permittedAiBrowser(address)) return openExternal(address);
   throw new Error('일잘랩오피스에서 열 수 없는 외부 주소입니다.');

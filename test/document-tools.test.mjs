@@ -21,7 +21,7 @@ function run(...args) {
   return { status, stdout, stderr };
 }
 
-test('설치 폴더의 문서도구.cmd는 한글과 공백이 든 경로에서도 함께 든 Node로 도구를 실행한다', async (t) => {
+test('설치 폴더의 문서도구.cmd는 한글과 공백이 든 경로에서도 함께 든 Node로 도구를 실행한다', { skip: process.platform !== 'win32' }, async (t) => {
   const folder = await workFolder(t);
   const tools = join(folder, 'resources', 'document-tools');
   await mkdir(tools, { recursive: true });

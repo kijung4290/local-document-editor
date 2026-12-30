@@ -122,6 +122,28 @@ body { background: var(--park-canvas); }
   font-family: var(--park-font);
 }
 .park-shell .tab-bar-drag-spacer { display: none; }
+.park-shell #root .tab-bar-caption-spacer { width: auto; }
+.park-window-controls {
+  display: flex;
+  direction: ltr;
+  height: 100%;
+  -webkit-app-region: no-drag;
+}
+.park-window-controls button {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--park-ink);
+  box-shadow: none;
+}
+.park-window-controls button:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+.park-window-controls button:active { background: color-mix(in srgb, currentColor 18%, transparent); }
+.park-window-controls button[data-window="close"]:hover { background: #c42b1c; color: white; }
+.park-window-controls button:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
 .park-shell #root .tab-strip { align-items: center; gap: 4px; padding-left: 10px; }
 .park-shell #root .tab-item {
   align-self: center;

@@ -6,12 +6,15 @@ import path from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
 import { brandMain, canvasColors, saveFolder } from '../build/brand.mjs';
+import { patchWindow } from '../build/window.mjs';
 
 const upstream = [
   'function title() { return shellWindowTitle(tabManager.list(), index$1.productName(currentLang())); }',
-  'function windowOptions() { return { title: index$1.productName(currentLang()), titleBarOverlay: tabStripOverlay(require$$1.nativeTheme.shouldUseDarkColors, currentUiScale), }; }',
-  'function tabStripOverlay(dark, height) { return dark ? { color: "#2a2a2a", symbolColor: "#e4e4e4", height } : { color: "#ebebeb", symbolColor: "#454746", height }; }',
-  'function refresh() { shellWindow.setTitleBarOverlay(tabStripOverlay(require$$1.nativeTheme.shouldUseDarkColors, currentUiScale)); }',
+  'function windowOptions() { return { title: index$1.productName(currentLang()),',
+  '    // macOS uses vibrancy below,',
+  '    titleBarOverlay: tabStripOverlay(require$$1.nativeTheme.shouldUseDarkColors, currentUiScale),',
+  '    webPreferences: { sandbox: true } }; }',
+  'function refresh() {  shellWindow.setTitleBarOverlay(tabStripOverlay(require$$1.nativeTheme.shouldUseDarkColors, currentUiScale)); }',
   'function saveDirs(documents2) { return [...documents2 ? [path$1.join(documents2, index$1.PRODUCT_NAME)] : [],]; }',
   'const GITHUB_REPO_SLUG = index$1.PRODUCT_REPO_SLUG;',
   'const AI_DEFAULT_USER_AGENT = index$1.PRODUCT_NAME;',
@@ -44,14 +47,19 @@ test('창이 처음 뜰 때의 배경색은 두 테마 모두 시작 화면 바�
   assert.deepEqual([...editor.matchAll(/--park-canvas:\s*(#[0-9a-f]{6})/gi)].map((match) => match[1]), [canvasColors.light, canvasColors.dark]);
 });
 
-test('Windows 기본 창 버튼을 쓰고 바탕색을 탭 막대와 맞춘다', () => {
-  const main = brandMain(upstream);
-  assert.match(main, /titleBarOverlay: tabStripOverlay\(/);
-  assert.match(main, /setTitleBarOverlay\(tabStripOverlay\(/);
-  assert.doesNotMatch(main, /frame: false/);
-  const context = { require$$1: { app: { getVersion: () => '1.2.4' } }, setAiUserAgent: () => {} };
-  vm.runInNewContext(`${main}\nthis.overlays = [tabStripOverlay(false, 40), tabStripOverlay(true, 40)];`, context);
-  assert.deepEqual([...context.overlays].map((item) => item.color), [canvasColors.light, canvasColors.dark]);
+test('Windows에서만 표준 제목 표시줄을 사용하고 테마 전환 때 창 버튼을 중복하지 않는다', () => {
+  const main = patchWindow(brandMain(upstream));
+  assert.doesNotMatch(main, /titleBarOverlay|hiddenInset/i);
+  for (const platform of ['win32', 'linux', 'darwin']) {
+    const context = {
+      process: { platform }, setAiUserAgent: () => {}, shellWindowBackground: () => canvasColors.light,
+      require$$1: { app: { getVersion: () => '1.4.0' }, nativeTheme: {} },
+      shellWindow: { setBackgroundColor: (color) => assert.equal(color, canvasColors.light) },
+    };
+    const options = vm.runInNewContext(`${main}\nrefresh(); windowOptions()`, context);
+    assert.equal(options.frame, platform === 'win32');
+    assert.equal(options.webPreferences.sandbox, true);
+  }
 });
 
 test('예전 이름의 저장 폴더에 파일이 있을 때만 그 폴더를 계속 쓴다', async () => {

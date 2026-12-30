@@ -3,7 +3,12 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 
-const executable = fileURLToPath(new URL('./runtime/LocalDocs.exe', import.meta.url));
+const binary = {
+  win32: 'LocalDocs.exe',
+  linux: 'LocalDocs/LocalDocs',
+  darwin: 'LocalDocs.app/Contents/MacOS/IeumOffice',
+}[process.platform];
+const executable = binary && fileURLToPath(new URL(`./runtime/${binary}`, import.meta.url));
 if (!existsSync(executable)) {
   console.error('실행 환경을 찾을 수 없습니다. README.md의 준비 명령을 실행해 주세요.');
   process.exit(1);

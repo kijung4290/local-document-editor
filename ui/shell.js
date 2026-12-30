@@ -323,6 +323,35 @@ const observer = new MutationObserver((records) => {
   if (records.some(({ target }) => !launcher.contains(target))) mount();
 });
 
+const controls = document.createElement('div');
+function setupWindowControls(api) {
+  controls.className = 'park-window-controls';
+  controls.setAttribute('role', 'group');
+  controls.setAttribute('aria-label', '창 제어');
+  const button = (action, title, path) => {
+    const node = document.createElement('button');
+    node.type = 'button';
+    node.dataset.window = action;
+    node.title = title;
+    node.setAttribute('aria-label', title);
+    node.innerHTML = '<svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor"><path d="' + path + '"/></svg>';
+    node.addEventListener('click', () => void api.run(action));
+    controls.append(node);
+    return node;
+  };
+  button('minimize', '최소화', 'M1 6.5h10');
+  const square = 'M1.5 1.5h9v9h-9z';
+  const toggle = button('toggle', '최대화', square);
+  button('close', '닫기', 'M1 1l10 10M11 1L1 11');
+  const sync = (maximized) => {
+    toggle.title = maximized ? '이전 크기로 복원' : '최대화';
+    toggle.setAttribute('aria-label', toggle.title);
+    toggle.querySelector('path').setAttribute('d', maximized ? 'M1.5 3.5h7v7h-7zM3.5 3V1.5h7v7H9' : square);
+  };
+  api.onChange(sync);
+  void api.run('state').then(sync);
+}
+
 function mount() {
   const body = document.querySelector('.app-frame-content');
   const bar = document.querySelector('.tab-bar');
@@ -330,9 +359,10 @@ function mount() {
     body.append(launcher);
     observer.observe(body, { attributes: true, attributeFilter: ['style'] });
   }
-  // Windows 창 버튼 자리를 비워 두는 요소보다 앞에 둡니다.
-  if (bar && back.parentElement !== bar) bar.insertBefore(back, bar.querySelector('.tab-bar-caption-spacer'));
-  if (bar && updateChip.parentElement !== bar) bar.insertBefore(updateChip, bar.querySelector('.tab-bar-caption-spacer'));
+  const spacer = bar?.querySelector('.tab-bar-caption-spacer');
+  if (spacer && controls.childElementCount && controls.parentElement !== spacer) spacer.append(controls);
+  if (bar && back.parentElement !== bar) bar.insertBefore(back, spacer);
+  if (bar && updateChip.parentElement !== bar) bar.insertBefore(updateChip, spacer);
   const label = bar?.querySelector('.tab-home .tab-title');
   if (label && label.textContent !== productName) label.textContent = productName;
   if (label) label.closest('.tab-home').title = productName;
@@ -343,6 +373,7 @@ function mount() {
 }
 
 if (home && tabs) {
+  if (window.parkOffice?.windowControls) setupWindowControls(window.parkOffice.windowControls);
   launcher.hidden = true;
   document.documentElement.classList.add('park-shell');
   observer.observe(document.getElementById('root'), { childList: true, subtree: true });

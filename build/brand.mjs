@@ -31,9 +31,6 @@ export function brandMain(source) {
   const changes = [
     ['shellWindowTitle(tabManager.list(), index$1.productName(currentLang()))', `shellWindowTitle(tabManager.list(), ${JSON.stringify(productName)})`],
     ['title: index$1.productName(currentLang()),', `title: ${JSON.stringify(productName)},`],
-    // 창 버튼은 Windows가 그리는 기본 버튼을 쓰고, 바탕색만 탭 막대에 맞춥니다. 1px은 탭 막대 아래 경계선 자리입니다.
-    ['return dark ? { color: "#2a2a2a", symbolColor: "#e4e4e4", height } : { color: "#ebebeb", symbolColor: "#454746", height };',
-      `return dark ? { color: ${JSON.stringify(canvasColors.dark)}, symbolColor: "#f2f4f8", height: height - 1 } : { color: ${JSON.stringify(canvasColors.light)}, symbolColor: "#191f28", height: height - 1 };`],
     ['...documents2 ? [path$1.join(documents2, index$1.PRODUCT_NAME)] : [],',
       `...documents2 ? [(${saveFolder.toString()})(node_fs, path$1, documents2, index$1.PRODUCT_NAME, ${JSON.stringify(formerName)})] : [],`],
     ['const GITHUB_REPO_SLUG = index$1.PRODUCT_REPO_SLUG;', `const GITHUB_REPO_SLUG = ${JSON.stringify(repository)};`],

@@ -33,7 +33,7 @@ async function isVerified(file, algorithm, expected) {
 export async function downloadVerified(url, file, algorithm, expected) {
   if (await isVerified(file, algorithm, expected)) return;
   const incomplete = `${file}.download`;
-  await run('curl.exe', ['--fail', '--silent', '--show-error', '--location', '--retry', '2', '--max-time', '240', '--output', incomplete, url]);
+  await run(process.platform === 'win32' ? 'curl.exe' : 'curl', ['--fail', '--silent', '--show-error', '--location', '--retry', '2', '--max-time', '240', '--output', incomplete, url]);
   if (!await isVerified(incomplete, algorithm, expected)) throw new Error(`공식 배포 파일의 해시가 일치하지 않습니다. ${url}`);
   await rename(incomplete, file);
 }

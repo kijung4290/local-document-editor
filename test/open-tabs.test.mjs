@@ -27,11 +27,17 @@ test('저장한 문서는 원래 파일을 쓰고, 저장하지 않은 문서만
   assert.equal(host.offer({ id: 't1', kind: 'hwp', path: 'C:\\a\\계획.hwpx', title: '계획.hwpx', dirty: false }), null);
   assert.equal(host.offer({ id: 't2', kind: 'pdf', path: 'C:\\a\\b.pdf', title: 'b.pdf', dirty: true }), null);
   assert.equal(host.offer({ id: 't3', kind: 'video', title: '영상', dirty: true }), null);
-  const edited = host.offer({ id: 't1', kind: 'hwp', path: 'C:\\a\\계획.hwpx', title: '계획.hwpx', dirty: true });
+  const edited = host.offer({ id: 't1', kind: 'hwp', path: path.resolve('a', '계획.hwpx'), title: '계획.hwpx', dirty: true });
   assert.equal(edited.title, '계획.hwpx');
   assert.equal(edited.state, 'ok');
   assert.ok(edited.id.endsWith(path.join('a 저장 전', '계획.hwpx.txt')));
   assert.ok(host.offer({ id: 't4', kind: 'genogram', path: 'C:\\a\\가족.genogram', title: '가족.genogram', dirty: false }));
+});
+
+test('대소문자가 다른 경로는 유닉스 환경에서 구분한다', async () => {
+  const host = revive(openTabsHost)({ fs, path: path.posix });
+  host.connect({ granted: () => true, list: () => [{ dirty: true, kind: 'markdown', filePath: '/보고서A.md' }] });
+  assert.equal(await host.current(1, '/보고서a.md'), '/보고서a.md');
 });
 
 test('고른 뒤에 고친 내용도 읽는 순간의 내용으로 전달한다', async (t) => {

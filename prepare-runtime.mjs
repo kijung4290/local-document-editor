@@ -12,6 +12,7 @@ import { patchTabMain } from './build/tabs.mjs';
 import { patchTextEncoding } from './build/text-encoding.mjs';
 import { connectUpdateCheck } from './build/update-menu.mjs';
 import { buildVideo, patchVideoMain } from './build/video.mjs';
+import { patchWindow } from './build/window.mjs';
 
 const project = fileURLToPath(new URL('.', import.meta.url));
 const projectManifest = JSON.parse(await readFile(join(project, 'package.json'), 'utf8'));
@@ -20,10 +21,11 @@ const tempDir = join(project, 'tmp');
 export const supportedVersion = '0.13.4';
 
 export async function prepare(source, { output = runtime, version, repository } = {}) {
-  const archive = join(source, 'resources', 'app.asar');
+  const resourceDir = process.platform === 'darwin' ? join('Contents', 'Resources') : 'resources';
+  const archive = join(source, resourceDir, 'app.asar');
   const manifest = JSON.parse(asar.extractFile(archive, 'package.json').toString('utf8'));
   if (manifest.name !== 'ieumoffice' || manifest.version !== supportedVersion || !manifest.main) {
-    throw new Error(`이음오피스 ${supportedVersion} x64 런타임이 필요합니다. 확인한 버전은 ${manifest.version ?? '알 수 없음'}입니다.`);
+    throw new Error(`이음오피스 ${supportedVersion} 런타임이 필요합니다. 확인한 버전은 ${manifest.version ?? '알 수 없음'}입니다.`);
   }
   const installed = await stat(output).catch((error) => {
     if (error.code !== 'ENOENT') throw error;
@@ -34,13 +36,15 @@ export async function prepare(source, { output = runtime, version, repository } 
   await mkdir(tempDir, { recursive: true });
   const staging = await mkdtemp(join(tempDir, 'prepare-'));
   const assembled = join(staging, 'runtime');
+  const resources = join(assembled, resourceDir);
   const extracted = join(staging, 'app');
   try {
     await cp(source, assembled, {
       recursive: true,
+      verbatimSymlinks: true,
       filter: (name) => ![
         archive,
-        join(source, 'resources', 'app-update.yml'),
+        join(source, resourceDir, 'app-update.yml'),
         join(source, 'resources', 'elevate.exe'),
         join(source, 'Uninstall IeumOffice.exe'),
       ].includes(name),
@@ -50,16 +54,18 @@ export async function prepare(source, { output = runtime, version, repository } 
     const original = await readFile(shellMain, 'utf8');
     const updateStart = '  initAutoUpdater(() => shellWindow, currentUpdateChannel(), autoUpdateCheckEnabled);';
     if (original.split(updateStart).length !== 2) {
-      throw new Error('런타임 시작 코드를 확인하지 못했습니다. 지원 버전의 Windows x64 배포본을 확인해 주세요.');
+      throw new Error('런타임 시작 코드를 확인하지 못했습니다. 기반 배포본의 버전을 확인해 주세요.');
     }
-    await writeFile(shellMain, connectUpdateCheck(patchTextEncoding(patchOpenTabsMain(patchGenogramMain(patchVideoMain(patchSplitAi(patchTabMain(brandMain(original.replace(updateStart, ''))))))))));
+    const patches = [brandMain, patchWindow, patchTabMain, patchSplitAi, patchVideoMain, patchGenogramMain,
+      patchOpenTabsMain, patchTextEncoding, connectUpdateCheck];
+    await writeFile(shellMain, patches.reduce((code, patch) => patch(code), original.replace(updateStart, '')));
     await cp(join(project, 'offline-main.cjs'), join(extracted, 'offline-main.cjs'));
     await addBrandUi(extracted);
     await buildGenogram(join(extracted, 'out'));
     await buildVideo(join(extracted, 'out', 'video'));
-    await brandEditorUi(join(assembled, 'resources'));
-    await addTableBorders(join(assembled, 'resources'));
-    await addMentionPanels(join(assembled, 'resources'));
+    await brandEditorUi(resources);
+    await addTableBorders(resources);
+    await addMentionPanels(resources);
     if (repository) {
       await build({
         entryPoints: [join(project, 'build', 'updater.cjs')],
@@ -88,17 +94,19 @@ export async function prepare(source, { output = runtime, version, repository } 
       main: 'offline-main.cjs',
       upstreamMain: manifest.main,
     }, null, 2));
-    await asar.createPackage(extracted, join(assembled, 'resources', 'app.asar'));
-    await rename(join(assembled, 'IeumOffice.exe'), join(assembled, 'LocalDocs.exe'));
-    await brandExecutable(join(assembled, 'LocalDocs.exe'), version ?? projectManifest.version);
-    await writeFile(join(assembled, 'BUILD-INFO.txt'), [
+    await asar.createPackage(extracted, join(resources, 'app.asar'));
+    if (process.platform === 'win32') {
+      await rename(join(assembled, 'IeumOffice.exe'), join(assembled, 'LocalDocs.exe'));
+      await brandExecutable(join(assembled, 'LocalDocs.exe'), version ?? projectManifest.version);
+    }
+    await writeFile(join(resources, 'BUILD-INFO.txt'), [
       productName,
       `이음오피스 ${supportedVersion} (Apache-2.0), https://github.com/pblsketch/ieumoffice`,
-      'Electron 메인 진입점, 실행 파일 이름, 자동 업데이트 시작 코드를 수정했습니다.',
+      'Electron 메인 진입점, 창 버튼 및 자동 업데이트 시작 코드를 수정했습니다.',
       '기반 배포본의 라이선스와 고지 파일은 resources 폴더에 들어 있습니다.',
     ].join('\r\n'), 'utf8');
     await rename(assembled, output);
-    console.log(`실행 환경을 준비했습니다. ${join(output, 'LocalDocs.exe')}`);
+    console.log(`실행 환경을 준비했습니다. ${output}`);
   } finally {
     await rm(staging, { recursive: true, force: true });
   }

@@ -14,7 +14,7 @@ export function openTabsHost({ fs, path, folder }) {
   const tabs = new Map();
   let sources = null;
   let root = null;
-  const keyOf = (file) => path.resolve(file).toLowerCase();
+  const keyOf = (file) => path.sep === '\\' ? path.resolve(file).toLowerCase() : path.resolve(file);
 
   // 지난번에 적어 둔 내용은 앱을 켤 때와 끌 때 지웁니다.
   function clear() {
@@ -153,6 +153,8 @@ const hiddenKinds = "['video', 'help']";
 
 export function patchOpenTabsMain(source) {
   const changes = [
+    ['const pathKey$3 = (path2) => path$1.resolve(path2).toLowerCase();',
+      'const pathKey$3 = (path2) => process.platform === "win32" ? path$1.resolve(path2).toLowerCase() : path$1.resolve(path2);'],
     ['function createDocList(deps2) {', `const parkOpenTabs = (${openTabsHost.toString()})({
   fs: node_fs, path: path$1, folder: () => path$1.join(require$$1.app.getPath("userData"), "open-tabs")
 });
